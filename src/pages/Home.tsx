@@ -31,7 +31,7 @@ export default function Home() {
       <section className="hero">
         <div className="hello">
           <div className="eyebrow">{greeting()}</div>
-          <h2>Welcome, {isAdmin ? "Administrator" : "Austin"}</h2>
+          <h2>Welcome, {isAdmin ? "Administrator" : "Jane"}</h2>
           <p>
             {m
               ? `You are a registered member of ${m.party}. Manage your membership, request documents, or check your status below.`

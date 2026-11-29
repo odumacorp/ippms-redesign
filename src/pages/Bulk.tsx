@@ -3,7 +3,7 @@ import {
   BulkRow, RegMode, SAMPLE_CSV, parseCsv, dispatchOtps, verifyRow, revalidate, blankRow,
   beginAttestation, verifyAttestation, maskPhone, maskEmail,
 } from "../mock";
-import { Crumb } from "./ui";
+import { Crumb, Combobox, PARTIES } from "./ui";
 
 type Stage = 1 | 2 | 3 | 4;
 
@@ -189,7 +189,7 @@ export default function Bulk() {
                         <td><input className="grid-in" value={r.fullName} onChange={(e) => update(r.uid, "fullName", e.target.value)} placeholder="Full name" /></td>
                         <td><input className="grid-in mono" value={r.phone} onChange={(e) => update(r.uid, "phone", e.target.value)} placeholder="+2547…" /></td>
                         <td><input className="grid-in" value={r.email} onChange={(e) => update(r.uid, "email", e.target.value)} placeholder="email@…" /></td>
-                        <td><input className="grid-in" value={r.party} onChange={(e) => update(r.uid, "party", e.target.value)} placeholder="Party" /></td>
+                        <td style={{ minWidth: 260 }}><Combobox variant="cell" clearable={false} value={r.party} onChange={(v) => update(r.uid, "party", v)} options={PARTIES} placeholder="Select party" width={260} /></td>
                       </>
                     ) : (
                       <>

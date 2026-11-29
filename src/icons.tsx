@@ -24,10 +24,10 @@ const P: Record<string, string> = {
   badge: "M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM8.2 13.9L7 23l5-3 5 3-1.2-9.1",
 };
 
-export function Icon({ name, size = 18, stroke = 1.9 }: { name: keyof typeof P | string; size?: number; stroke?: number }) {
+export function Icon({ name, size = 18, stroke = 1.9, className }: { name: keyof typeof P | string; size?: number; stroke?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke}
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className} style={{ flexShrink: 0 }}>
       <path d={P[name] ?? ""} />
     </svg>
   );

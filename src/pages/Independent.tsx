@@ -56,11 +56,11 @@ export function IndependentApplications() {
         <Crumb subtitle="Candidate details, election, and your preferred symbols." title="Make Application" path="Independent Candidate Applications › Make Application" />
         <div className="card">
           <div className="form-grid">
-            <Field label="ID No / Passport"><input className="input" defaultValue="34229052" /></Field>
-            <Field label="Surname"><input className="input" defaultValue="ODUMA" /></Field>
-            <Field label="Other Names" span={2}><input className="input" defaultValue="AUSTIN AUSTIN" /></Field>
-            <Field label="Phone Number" span={2}><input className="input" defaultValue="+254182759166" /></Field>
-            <Field label="Email" span={2}><input className="input" defaultValue="odumacorp@gmail.com" /></Field>
+            <Field label="ID No / Passport"><input className="input" defaultValue="12345678" /></Field>
+            <Field label="Surname"><input className="input" defaultValue="DOE" /></Field>
+            <Field label="Other Names" span={2}><input className="input" defaultValue="JANE" /></Field>
+            <Field label="Phone Number" span={2}><input className="input" defaultValue="+254700000000" /></Field>
+            <Field label="Email" span={2}><input className="input" defaultValue="jane.doe@example.com" /></Field>
 
             <Field label="Postal Address"><input className="input" value={postal} onChange={(e) => setPostal(e.target.value)} /></Field>
             <Field label="Postal Code"><Combobox value={postalCode ? `${postalCode} - ${POSTAL_CODES.find(([c]) => c === postalCode)?.[1] ?? ""}` : ""}

@@ -44,10 +44,10 @@ export function MakeApplication() {
       <Crumb subtitle="Check whether your proposed party names are available." title="Make NAME SEARCH Application" path="Make NAME SEARCH Application" />
       <div className="card">
         <div className="form-grid">
-          <Field label="ID No / Passport" span={2}><input className="input" defaultValue="34229052" /></Field>
-          <Field label="Applicant Names" span={2}><input className="input" defaultValue="AUSTIN AUSTIN ODUMA" /></Field>
-          <Field label="Phone Number" span={2}><input className="input" defaultValue="+254182759166" /></Field>
-          <Field label="Email" span={2}><input className="input" defaultValue="odumacorp@gmail.com" /></Field>
+          <Field label="ID No / Passport" span={2}><input className="input" defaultValue="12345678" /></Field>
+          <Field label="Applicant Names" span={2}><input className="input" defaultValue="JANE DOE" /></Field>
+          <Field label="Phone Number" span={2}><input className="input" defaultValue="+254700000000" /></Field>
+          <Field label="Email" span={2}><input className="input" defaultValue="jane.doe@example.com" /></Field>
         </div>
 
         <div className="section-title" style={{ marginTop: 22 }}>Proposed name</div>

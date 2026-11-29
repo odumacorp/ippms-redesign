@@ -8,10 +8,10 @@ import { maskPhone, maskEmail } from "../mock";
 function Profile({ badge }: { badge: React.ReactNode }) {
   return (
     <div className="profile">
-      <div className="avatar-lg">AO</div>
+      <div className="avatar-lg">JD</div>
       <div className="who">
-        <h3>Austin Austin Oduma</h3>
-        <span>ID No 34229052 · {maskPhone("+254182759166")} · {maskEmail("odumacorp@gmail.com")}</span>
+        <h3>Jane Doe</h3>
+        <span>ID No 12345678 · {maskPhone("+254700000000")} · {maskEmail("jane.doe@example.com")}</span>
       </div>
       {badge}
     </div>
@@ -92,12 +92,12 @@ export function RegistrationStatus() {
 export function MembershipRegistration() {
   const m = useMembership();
 
-  const [surname, setSurname] = useState("ODUMA");
-  const [otherNames, setOtherNames] = useState("AUSTIN");
+  const [surname, setSurname] = useState("DOE");
+  const [otherNames, setOtherNames] = useState("JANE");
   const [gender, setGender] = useState("Male");
-  const [dob, setDob] = useState("1997-10-08");
-  const [email, setEmail] = useState("odumacorp@gmail.com");
-  const [phone, setPhone] = useState("+254 182 759166");
+  const [dob, setDob] = useState("1990-01-15");
+  const [email, setEmail] = useState("jane.doe@example.com");
+  const [phone, setPhone] = useState("+254 700 000000");
   const [religion, setReligion] = useState("");
   const [ethnicity, setEthnicity] = useState("");
   const [party, setParty] = useState("");
@@ -304,8 +304,8 @@ export function MembershipClearance() {
         <div className="card">
           <div className="section-title" style={{ marginBottom: 16 }}>Clearance Application</div>
           <div className="form-grid">
-            <Field label="ID No / Passport" span={2}><input className="input" defaultValue="34229052" /></Field>
-            <Field label="Applicant Names" span={2}><input className="input" defaultValue="AUSTIN AUSTIN ODUMA" /></Field>
+            <Field label="ID No / Passport" span={2}><input className="input" defaultValue="12345678" /></Field>
+            <Field label="Applicant Names" span={2}><input className="input" defaultValue="JANE DOE" /></Field>
             <Field label="Party to be cleared from" req span={2}>
               <Combobox value={party} onChange={setParty} options={PARTIES} clearable={false} placeholder="Type to search party…" />
             </Field>

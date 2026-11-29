@@ -133,13 +133,13 @@ export default function Shell({ children, onLogout }: { children: React.ReactNod
 
             <div className="user-menu" ref={menuRef}>
               <button className="user-btn" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
-                <span className="avatar">{isAdmin ? "SA" : "AO"}</span>
-                <span className="uname">{isAdmin ? "System Administrator" : "Austin Oduma"}</span>
+                <span className="avatar">{isAdmin ? "SA" : "JD"}</span>
+                <span className="uname">{isAdmin ? "System Administrator" : "Jane Doe"}</span>
                 <Icon name="down" size={16} />
               </button>
               {menuOpen && (
                 <div className="menu-pop" role="menu">
-                  <div className="menu-head"><b>{isAdmin ? "System Administrator" : "Austin Oduma"}</b><span>{isAdmin ? "Administrator account" : "ID 34229052"}</span></div>
+                  <div className="menu-head"><b>{isAdmin ? "System Administrator" : "Jane Doe"}</b><span>{isAdmin ? "Administrator account" : "ID 12345678"}</span></div>
                   {isAdmin ? (
                     <button role="menuitem" onClick={() => nav("/admin/bulk")}><Icon name="upload" size={16} /> Bulk registration</button>
                   ) : (

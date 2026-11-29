@@ -1,6 +1,7 @@
+import { KENYA_PARTIES } from "./data/kenya";
 // In-memory mock "backend" so the prototype runs with no server.
 // Demo credentials — shown on the sign-in screen.
-export const DEMO = { username: "34229052", password: "Demo@1234" };
+export const DEMO = { username: "12345678", password: "Demo@1234" };
 // Prototype-only admin account. Real role checks MUST be enforced server-side (see BUILD_PROMPT.md).
 export const ADMIN_DEMO = { username: "admin", password: "Admin@1234" };
 
@@ -43,6 +44,21 @@ export function maskEmail(e: string) {
   return `${head}*****${tail}@${dom}`;
 }
 
+
+/** Map free text (full name, any case, or the abbreviation in brackets like "ODM") to a party on the register. */
+export function matchParty(raw: string): string | null {
+  const t = raw.trim().toLowerCase();
+  if (!t) return null;
+  const exact = KENYA_PARTIES.find((p) => p.toLowerCase() === t);
+  if (exact) return exact;
+  const abbr = KENYA_PARTIES.find((p) => (p.match(/\(([^)]+)\)\s*$/)?.[1] ?? "").toLowerCase() === t);
+  return abbr ?? null;
+}
+export function partyProblem(party: string): string | null {
+  if (!party.trim()) return "Pick a party";
+  return KENYA_PARTIES.includes(party) ? null : "Party is not on the register — pick one from the list";
+}
+
 export function parseCsv(text: string): BulkRow[] {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const seen = new Set<string>();
@@ -51,12 +67,16 @@ export function parseCsv(text: string): BulkRow[] {
     // skip header
     if (/national[_ ]?id/i.test(line) && /name/i.test(line)) continue;
     const parts = line.split(",").map((c) => c.trim());
-    const [nationalId = "", fullName = "", phone = "", email = "", party = ""] = parts;
+    const [nationalId = "", fullName = "", phone = "", email = "", partyRaw = ""] = parts;
+    const party = matchParty(partyRaw) ?? partyRaw;
     let status: RowStatus = "valid";
     let note: string | undefined;
     if (!nationalId || !fullName || (!phone && !email)) {
       status = "error";
       note = "Missing required field (id, name, and a phone or email)";
+    } else if (partyProblem(party)) {
+      status = "error";
+      note = partyProblem(party)!;
     } else if (seen.has(nationalId)) {
       status = "duplicate";
       note = "Duplicate national ID in this batch";
@@ -80,6 +100,9 @@ export function revalidate(rows: BulkRow[]): BulkRow[] {
     if (!r.nationalId || !r.fullName || (!r.phone && !r.email)) {
       status = "error";
       note = "Missing required field (id, name, and a phone or email)";
+    } else if (partyProblem(r.party)) {
+      status = "error";
+      note = partyProblem(r.party)!;
     } else if (seen.has(r.nationalId)) {
       status = "duplicate";
       note = "Duplicate national ID in this batch";
@@ -120,9 +143,9 @@ export function verifyAttestation(r: BulkRow): BulkRow {
 }
 
 export const SAMPLE_CSV = `national_id,full_name,phone,email,party
-34550121,Amina Were,+254712000001,amina.were@example.com,Unity Alliance
-34550122,Brian Otieno,+254712000002,brian.o@example.com,Unity Alliance
-34550123,Cynthia Mwangi,+254712000003,,Unity Alliance
-34550121,Amina Were,+254712000001,amina.were@example.com,Unity Alliance
-34550124,,+254712000004,,Unity Alliance
-34550125,Daniel Kiprop,+254712000005,daniel.k@example.com,Unity Alliance`;
+34550121,Amina Were,+254712000001,amina.were@example.com,Jubilee Party
+34550122,Brian Otieno,+254712000002,brian.o@example.com,Jubilee Party
+34550123,Cynthia Mwangi,+254712000003,,Jubilee Party
+34550121,Amina Were,+254712000001,amina.were@example.com,Jubilee Party
+34550124,,+254712000004,,Jubilee Party
+34550125,Daniel Kiprop,+254712000005,daniel.k@example.com,Jubilee Party`;
