@@ -54,6 +54,15 @@ admin + member system.
 **4. Account / Membership**
 - My Account profile, membership status lookup, join a party (registration), resign from a party.
 
+### Roles and access control
+- Two roles: **member** (default) and **admin**. Admins sign in through a separate **"Sign in as administrator"**
+  path on the login page, with their own credentials and mandatory MFA.
+- **Bulk Registration (and any other admin tools) must be admin-only.** Hide the menu item for members and
+  show an "Access restricted" page if a member opens the URL directly.
+- **Enforce the role on the server** (every admin API route checks the authenticated user's role from the session/JWT).
+  A client-side guard is only a UX convenience and is not security.
+- Never ship default/demo credentials; log every admin sign-in and admin action to the audit trail.
+
 ### NEW FEATURE — Bulk Member Registration (admin)
 
 Goal: an admin onboards many members at once instead of one-by-one, **without losing per-member
