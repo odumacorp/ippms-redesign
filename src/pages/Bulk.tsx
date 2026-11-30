@@ -4,12 +4,30 @@ import {
   beginAttestation, verifyAttestation, maskPhone, maskEmail,
 } from "../mock";
 import { Crumb, Combobox, PARTIES } from "./ui";
+import { upsertMember } from "../members";
+import { logActivity } from "../activity";
+import { Link } from "react-router-dom";
+import { useAccess, useUser } from "../auth";
+import { displayName } from "../session";
+import { submitBatch } from "../approvals";
+import { notifySupervisors } from "../supervisors";
+import { useStaff } from "../staff";
 
 type Stage = 1 | 2 | 3 | 4;
 
 export default function Bulk() {
+  const access = useAccess();
+  const me = useUser();
+  const staff = useStaff();
+  const isClerk = access.role === "clerk";
+  const managerId = (() => { const m = staff.find((s) => s.id === me.id)?.createdBy ?? "admin"; return m === "admin" || staff.find((s) => s.id === m)?.status === "active" ? m : "admin"; })();
+  const managerName = managerId === "admin" ? "the administrator" : staff.find((s) => s.id === managerId)?.name ?? "your operator";
+  const [submittedTo, setSubmittedTo] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());   // rows ticked for a bulk action (stage 2)
   const [stage, setStage] = useState<Stage>(1);
   const [mode, setMode] = useState<RegMode>("otp");
+  // A clerk's in-person attestation batch must be approved. With unique OTPs each member proves consent themselves, so no approval is needed.
+  const needsApproval = isClerk && mode === "attest";
   const [batchName, setBatchName] = useState("November Enrollment Drive");
   const [raw, setRaw] = useState(SAMPLE_CSV);
   const [rows, setRows] = useState<BulkRow[]>([]);
@@ -53,9 +71,15 @@ export default function Bulk() {
 
   const editable = stage === 2; // fields are editable only before OTPs are dispatched
 
-  function startWith(m: RegMode) { setMode(m); setRows(parseCsv(raw)); setStage(2); }
+  function startWith(m: RegMode) { setPicked(new Set()); setMode(m); setRows(parseCsv(raw)); setStage(2); }
   function doDispatch() {
-    setRows((rs) => (mode === "otp" ? dispatchOtps(rs) : beginAttestation(rs)));
+    logActivity({
+      category: "Bulk registration", count: sendCount, detail: batchName,
+      action: mode === "otp" ? `Sent one-time codes to ${sendCount} members` : `Began in-person attestation for ${sendCount} members`,
+    });
+    const send = mode === "otp" ? dispatchOtps : beginAttestation;
+    setRows((rs) => rs.map((r) => (picked.size === 0 || picked.has(r.uid) ? send([r])[0] : r)));   // unticked rows are skipped
+    setPicked(new Set());
     setStage(3);
   }
   function back() { setStage((s) => (s > 1 ? ((s - 1) as Stage) : s)); }
@@ -64,6 +88,14 @@ export default function Bulk() {
   function update(uid: string, field: keyof BulkRow, value: string) {
     setRows((rs) => revalidate(rs.map((r) => (r.uid === uid ? { ...r, [field]: value } : r))));
   }
+  const pickedRows = rows.filter((r) => picked.has(r.uid));
+  // When rows are ticked, only those (valid ones) are sent; otherwise every valid row is.
+  const sendCount = pickedRows.length ? pickedRows.filter((r) => r.status === "valid").length : counts.valid;
+  const allPicked = rows.length > 0 && pickedRows.length === rows.length;
+  const togglePick = (uid: string) => setPicked((s) => { const n = new Set(s); n.has(uid) ? n.delete(uid) : n.add(uid); return n; });
+  const problemRows = rows.filter((r) => r.status !== "valid");
+  function deletePicked() { setRows((rs) => revalidate(rs.filter((r) => !picked.has(r.uid)))); setPicked(new Set()); }
+  function partyForPicked(party: string) { setRows((rs) => revalidate(rs.map((r) => (picked.has(r.uid) ? { ...r, party } : r)))); }
   function addRow() { setRows((rs) => revalidate([...rs, blankRow()])); }
   function deleteRow(uid: string) { setRows((rs) => revalidate(rs.filter((r) => r.uid !== uid))); }
 
@@ -77,7 +109,29 @@ export default function Bulk() {
     setRows((rs) => rs.map((r) => (r.uid === uid && (r.reg === "sent" || r.reg === "failed") ? { ...r, signature: v } : r)));
   }
   function doVerify() {
-    setRows((rs) => rs.map(mode === "otp" ? verifyRow : verifyAttestation));
+    const next = rows.map(mode === "otp" ? verifyRow : verifyAttestation);
+    setRows(next);
+    const nOk = next.filter((r) => r.reg === "registered").length, nBad = next.filter((r) => r.reg === "failed").length;
+    logActivity({
+      category: "Bulk registration", action: needsApproval ? `Bulk registration verified: ${nOk} ready for approval, ${nBad} failed` : `Bulk registration verified: ${nOk} registered, ${nBad} failed`, count: needsApproval ? 0 : nOk,
+      detail: `${batchName} · ${mode === "otp" ? "unique OTP" : "in-person attestation"}`, outcome: nBad ? "info" : "success",
+    });
+    const verified = next.filter((r) => r.reg === "registered");
+    if (needsApproval) {
+      // a data clerk only submits: the operator / administrator approves before anyone joins the Members list
+      if (verified.length) {
+        submitBatch({ name: batchName, mode, by: { id: me.id, name: displayName(me) }, managerId,
+          rows: verified.map((r) => ({ nationalId: r.nationalId, fullName: r.fullName, phone: r.phone, email: r.email, party: r.party })) });
+        setSubmittedTo(managerName);
+      }
+    } else {
+      // everyone whose own consent was verified joins the Members list under their party
+      if (verified.length) notifySupervisors("Members registered in bulk", (who) => `${who} registered ${verified.length} member${verified.length === 1 ? "" : "s"} (“${batchName}”)${nBad ? `; ${nBad} failed` : ""}.`, { kind: "success", details: verified.slice(0, 200).map((r) => ({ label: `${r.fullName} (${r.nationalId})`, from: "Not registered", to: r.party || "Registered, no party" })),
+        changes: verified.slice(0, 200).map((r) => ({ id: r.nationalId, name: r.fullName, isNew: true, fields: [{ key: "party", label: "Party", to: r.party || "No party" }, { key: "name", label: "Name", to: r.fullName }] })),
+        link: "/admin/members?review={id}", linkLabel: "View the registered members" });
+      verified.forEach((r) =>
+        upsertMember({ id: r.nationalId, name: r.fullName, phone: r.phone, email: r.email, party: r.party || null, source: "Bulk upload" }, { sync: true }));
+    }
     setStage(4);
   }
   function resendFailed() {
@@ -162,14 +216,29 @@ export default function Bulk() {
             <div><b>{counts.valid}</b><span>valid</span></div>
             <div><b>{counts.duplicate}</b><span>duplicate</span></div>
             <div><b>{counts.error}</b><span>error</span></div>
-            {stage >= 4 && <><div><b style={{ color: "var(--ok)" }}>{counts.registered}</b><span>registered</span></div>
+            {stage >= 4 && <><div><b style={{ color: "var(--ok)" }}>{counts.registered}</b><span>{needsApproval ? "awaiting approval" : "registered"}</span></div>
               <div><b style={{ color: "var(--err)" }}>{counts.failed}</b><span>failed</span></div></>}
           </div>
 
+          {editable && rows.length > 0 && (
+            <div className="selbar" style={{ position: "static" }}>
+              <label className="selall"><input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((r) => r.uid)))} /> {pickedRows.length ? `${pickedRows.length} selected` : "Select all"}</label>
+              {problemRows.length > 0 && <button className="btn ghost sm" onClick={() => setPicked(new Set(problemRows.map((r) => r.uid)))}>Select {problemRows.length} duplicate / error row{problemRows.length === 1 ? "" : "s"}</button>}
+              {pickedRows.length > 0 && (
+                <>
+                  <span className="muted" style={{ fontSize: 13.5 }}>Set party for selected:</span>
+                  <div style={{ width: 240 }}><Combobox clearable={false} value="" onChange={partyForPicked} options={PARTIES} placeholder="Choose a party…" width={240} /></div>
+                  <button className="btn ghost sm" style={{ color: "var(--err)", borderColor: "#f0c4c4" }} onClick={deletePicked}>Delete {pickedRows.length}</button>
+                  <button className="link" style={{ fontSize: 13 }} onClick={() => setPicked(new Set())}>Clear</button>
+                </>
+              )}
+            </div>
+          )}
           <div className="scrollbox">
             <table>
               <thead>
                 <tr>
+                  {editable && <th style={{ width: 36 }}><input type="checkbox" aria-label="Select all rows" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((r) => r.uid)))} /></th>}
                   <th className="rownum">#</th>
                   <th>National ID</th><th>Full name</th><th>Phone</th><th>Email</th><th>Party</th>
                   <th>Row</th>
@@ -181,6 +250,7 @@ export default function Bulk() {
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={r.uid} className={r.status === "error" ? "bad" : r.status === "duplicate" ? "dup" : ""}>
+                    {editable && <td><input type="checkbox" aria-label={`Select row ${i + 1}`} checked={picked.has(r.uid)} onChange={() => togglePick(r.uid)} /></td>}
                     <td className="rownum">{i + 1}</td>
 
                     {editable ? (
@@ -223,7 +293,7 @@ export default function Bulk() {
                     )}
                     {stage >= 3 && (
                       <td>
-                        {r.reg === "registered" && <span className="tag ok">registered</span>}
+                        {r.reg === "registered" && (needsApproval ? <span className="tag warn">awaiting approval</span> : <span className="tag ok">registered</span>)}
                         {r.reg === "failed" && <span className="tag err">failed</span>}
                         {r.reg === "sent" && <span className="tag pending">awaiting code</span>}
                         {r.reg === "pending" && <span className="tag pending">skipped</span>}
@@ -246,12 +316,12 @@ export default function Bulk() {
           <div className="toolbar">
             {stage >= 2 && <button className="btn ghost sm" onClick={back}>← Back</button>}
             {editable && <button className="btn ghost sm" onClick={addRow}>+ Add row</button>}
-            {stage === 2 && <button className="btn sm" onClick={doDispatch} disabled={counts.valid === 0}>
-              {mode === "otp" ? `Send OTPs to ${counts.valid} members` : `Begin attestation for ${counts.valid} members`}
+            {stage === 2 && <button className="btn sm" onClick={doDispatch} disabled={sendCount === 0}>
+              {mode === "otp" ? `Send OTPs to ${sendCount} ${pickedRows.length ? "selected " : ""}member${sendCount === 1 ? "" : "s"}` : `Begin attestation for ${sendCount} ${pickedRows.length ? "selected " : ""}member${sendCount === 1 ? "" : "s"}`}
             </button>}
             {stage === 3 && (
               <>
-                <button className="btn sm" onClick={doVerify}>{mode === "otp" ? "Verify & register entered codes" : "Register attested members"}</button>
+                <button className="btn sm" onClick={doVerify}>{needsApproval ? "Submit for approval" : mode === "otp" ? "Verify & register entered codes" : "Register attested members"}</button>
                 {mode === "otp" && <CoordinatorSheet rows={rows} />}
               </>
             )}
@@ -261,7 +331,9 @@ export default function Bulk() {
 
           {stage === 4 && (
             <div className="banner good">
-              Batch processed — <b>{counts.registered}</b> registered, <b>{counts.failed}</b> failed. An immutable audit entry (who dispatched, who verified, timestamps, per-row outcome) would be written server-side.
+              {needsApproval
+                ? <>Submitted to <b>{submittedTo ?? managerName}</b> — <b>{counts.registered}</b> member{counts.registered === 1 ? "" : "s"} awaiting approval, <b>{counts.failed}</b> failed. Nobody is registered until it is approved, and you will be notified of the decision. <Link to="/admin/approvals">Track approval</Link>. </>
+                : <>Batch processed — <b>{counts.registered}</b> registered, <b>{counts.failed}</b> failed. </>}An immutable audit entry (who dispatched, who verified, timestamps, per-row outcome) would be written server-side.
             </div>
           )}
         </div>

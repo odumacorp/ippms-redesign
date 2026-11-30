@@ -2,6 +2,9 @@ import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Crumb, Field, ListPage, PARTIES, Combobox, EmptyState } from "./ui";
 import { addDocRequest, nextDocRef, useDocRequests } from "../docRequests";
+import { useUser } from "../auth";
+import { logActivity } from "../activity";
+import { upperName } from "../session";
 
 interface DocLine {
   kind: "Party" | "Member"; document: string; ref: string; pages: number; costPerPage: number; searchFee: number;
@@ -18,6 +21,7 @@ function fmtSize(b: number) { return b < 1024 * 1024 ? `${Math.max(1, Math.round
 
 export function NewRequest() {
   const nav = useNavigate();
+  const u = useUser();
   const existing = useDocRequests();
   const [lines, setLines] = useState<DocLine[]>([]);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -26,7 +30,7 @@ export function NewRequest() {
 
   function addLine(kind: "Party" | "Member") {
     const document = kind === "Party" ? PARTY_DOCS[0] : MEMBER_DOCS[0];
-    setLines((l) => [...l, { kind, document, ref: kind === "Party" ? PARTIES[0] : "12345678", pages: 1, costPerPage: 50, searchFee: 100 }]);
+    setLines((l) => [...l, { kind, document, ref: kind === "Party" ? PARTIES[0] : u.id, pages: 1, costPerPage: 50, searchFee: 100 }]);
     setMsg(null);
   }
   function update(i: number, patch: Partial<DocLine>) {
@@ -57,6 +61,7 @@ export function NewRequest() {
       ref: nextDocRef(existing.length), date: new Date().toLocaleDateString("en-GB"), status, total,
       lines: lines.map((l) => ({ document: l.document, target: l.ref, pages: l.pages, fileName: l.file?.name ?? "", fileSize: l.file?.size ?? 0 })),
     });
+    logActivity({ category: "Applications", action: `Document request ${status === "Submitted" ? "submitted" : "saved as a draft"}`, detail: `${lines.length} document${lines.length === 1 ? "" : "s"} · KES ${total.toFixed(2)}` });
     nav("/documents/mine");
   }
 
@@ -65,10 +70,10 @@ export function NewRequest() {
       <Crumb subtitle="Request party or member documents. Upload the supporting file for each row." title="Make Party Document Request" path="Make Party Document Request" />
       <div className="card">
         <div className="form-grid">
-          <Field label="ID No / Passport" span={2}><input className="input" defaultValue="12345678" /></Field>
-          <Field label="Requestor Names" span={2}><input className="input" defaultValue="JANE DOE" /></Field>
-          <Field label="Phone Number" span={2}><input className="input" defaultValue="+254700000000" /></Field>
-          <Field label="Email" span={2}><input className="input" defaultValue="jane.doe@example.com" /></Field>
+          <Field label="ID No / Passport" span={2}><input className="input" defaultValue={u.id} /></Field>
+          <Field label="Requestor Names" span={2}><input className="input" defaultValue={upperName(u)} /></Field>
+          <Field label="Phone Number" span={2}><input className="input" defaultValue={u.phone} /></Field>
+          <Field label="Email" span={2}><input className="input" defaultValue={u.email} /></Field>
         </div>
         <div className="toolbar">
           <button className="btn sm" onClick={() => addLine("Party")}>Add Party Document</button>

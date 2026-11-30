@@ -1,13 +1,30 @@
-import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Shield } from "../Logo";
 import { Icon } from "../icons";
-import { DEMO, ADMIN_DEMO } from "../mock";
-import { verifyPassword, setPassword, hasCustomPassword, restoreDemoPasswords, type Account } from "../creds";
+import { DEMO, ADMIN_DEMO, maskEmail, maskPhone } from "../mock";
+import { useBranding } from "../branding";
+import { Notice } from "./ui";
+import { ECITIZEN_URL } from "../ecitizen";
+import { authenticate, lookupUser, resetPassword, resolveMemberUsername, resolveAdminUsername, hasCustomPassword, restoreDemoPasswords, type Account } from "../creds";
+import { authenticateStaff, lookupStaffUser, resolveStaffUsername, recordStaffSignIn, setStaffPassword, type StaffAccount } from "../staff";
+import { ADMIN_USER, DEMO_USER, displayName, type User } from "../session";
+import { logActivity } from "../activity";
 import type { Role } from "../auth";
 
 type Method = "sms" | "email";
+type Mode = "member" | "operator" | "clerk" | "admin";
 const EMPTY = ["", "", "", "", "", ""];
+
+const MODES: { id: Mode; label: string }[] = [
+  { id: "member", label: "Member" },
+  { id: "operator", label: "Operator" },
+  { id: "clerk", label: "Data clerk" },
+  { id: "admin", label: "Admin" },
+];
+const MODE_TITLE: Record<Mode, string> = { member: "Sign In", operator: "Operator Sign In", clerk: "Data Clerk Sign In", admin: "Administrator Sign In" };
+const MODE_BADGE: Record<Exclude<Mode, "member">, string> = { operator: "Operator", clerk: "Data clerk", admin: "Administrator" };
+const MODE_NOUN: Record<Mode, string> = { member: "member", operator: "operator", clerk: "data clerk", admin: "administrator" };
 
 function OtpBoxes({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   return (
@@ -24,16 +41,22 @@ function OtpBoxes({ value, onChange }: { value: string[]; onChange: (v: string[]
   );
 }
 
-export default function Auth({ onLogin }: { onLogin: (role: Role) => void }) {
+export default function Auth({ onLogin }: { onLogin: (role: Role, user: User) => void }) {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
-  const isAdmin = params.get("as") === "admin";
-  const account: Account = isAdmin ? "admin" : "member";
+  const asParam = params.get("as");
+  const mode: Mode = asParam === "admin" || asParam === "operator" || asParam === "clerk" ? asParam : "member";
+  const isAdmin = mode === "admin";
+  const isStaff = mode === "operator" || mode === "clerk";
+  const account: Account = isAdmin ? "admin" : "member";       // only used for the member / admin demo accounts
+  const brand = useBranding();
+  const loc = useLocation();
+  const prefill = (loc.state as { username?: string } | null)?.username ?? "";
 
   // sign-in
-  const [view, setView] = useState<"signin" | "reset">("signin");
+  const [view, setView] = useState<"signin" | "reset" | "newpw">("signin");
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [username, setUsername] = useState("");
+  const [username, setUsername] = useState(prefill);
   const [password, setPw] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [method, setMethod] = useState<Method>("sms");
@@ -41,8 +64,15 @@ export default function Auth({ onLogin }: { onLogin: (role: Role) => void }) {
   const [otp, setOtp] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [, force] = useState(0);
+  const [signedIn, setSignedIn] = useState<User | null>(null);
+  const [staffAcc, setStaffAcc] = useState<StaffAccount | null>(null);
+  const [cool, setCool] = useState(0);          // seconds until a new code can be requested
+  const [info, setInfo] = useState("");
+  const [resetUser, setResetUser] = useState<User | null>(null);
+  const [flash] = useState(() => sessionStorage.getItem("ippms_flash") ?? "");   // e.g. "Your account was suspended"
+  useEffect(() => { sessionStorage.removeItem("ippms_flash"); }, []);
 
-  // password reset
+  // password reset / first-time password
   const [rstep, setRStep] = useState<1 | 2 | 3 | 4>(1);
   const [rUser, setRUser] = useState("");
   const [rOtp, setROtp] = useState(EMPTY);
@@ -50,40 +80,92 @@ export default function Auth({ onLogin }: { onLogin: (role: Role) => void }) {
   const [np2, setNp2] = useState("");
   const [showNp, setShowNp] = useState(false);
 
-  const sms = isAdmin ? "+25*******01" : "+25*******00";
-  const mail = isAdmin ? "s*******n@ippms.example" : "j*****e@example.com";
+  // Masked contact details come from whoever we are talking to: the person signing in, the person resetting, or the demo account.
+  const target: User = signedIn ?? resetUser ?? (isAdmin ? ADMIN_USER : DEMO_USER);
+  const sms = target.phone ? maskPhone(target.phone) : "";
+  const mail = target.email ? maskEmail(target.email) : "";
   const creds = isAdmin ? ADMIN_DEMO : DEMO;
-  const custom = hasCustomPassword(account);
+  const custom = !isStaff && hasCustomPassword(account);
 
-  const pct = view === "signin" ? (step === 1 ? 33 : step === 2 ? 66 : 100) : rstep * 25;
+  const pct = view === "signin" ? (step === 1 ? 33 : step === 2 ? 66 : 100) : view === "newpw" ? 50 : rstep * 25;
+
+  useEffect(() => {
+    if (cool <= 0) return;
+    const t = setTimeout(() => setCool((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cool]);
+  useEffect(() => { setInfo(""); setCool(0); }, [view, step, rstep]);
+
+  function resend(dest: string) {
+    if (cool > 0) return;
+    setCool(30); setOtp(EMPTY); setROtp(EMPTY); setErr("");
+    setInfo(`We sent a new 6-digit code to ${dest}.`);
+  }
 
   function resetAll() {
     setView("signin"); setStep(1); setRStep(1); setErr("");
     setUsername(""); setPw(""); setShowPw(false); setOtp(EMPTY);
     setRUser(""); setROtp(EMPTY); setNp(""); setNp2(""); setShowNp(false);
+    setSignedIn(null); setResetUser(null); setStaffAcc(null);
   }
-  function switchMode(admin: boolean) {
-    setParams(admin ? { as: "admin" } : {}, { replace: true });
+  function switchMode(m: Mode) {
+    setParams(m === "member" ? {} : { as: m }, { replace: true });
     resetAll();
   }
+
+  const failLog = (action: string, detail: string) =>
+    logActivity({ category: "Sign-in", action, detail, outcome: "failure", actor: username.trim() || "(blank)", actorId: username.trim(), role: "anonymous" });
 
   async function signIn(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const okHere = await verifyPassword(account, username, password);
-    const okOther = !okHere && !isAdmin && (await verifyPassword("admin", username, password));
+
+    // ---- operators and data clerks ----
+    if (isStaff) {
+      const res = await authenticateStaff(resolveStaffUsername(username), password);
+      setBusy(false);
+      if (!res.ok) {
+        const suspended = res.reason === "suspended";
+        failLog(`${MODE_NOUN[mode][0].toUpperCase() + MODE_NOUN[mode].slice(1)} sign-in failed`, suspended ? "Account is suspended" : "Wrong username or password");
+        setErr(suspended ? "This account is suspended. Contact your administrator." : "Invalid username or password.");
+        return;
+      }
+      if (res.account.role !== mode) {
+        failLog(`${MODE_NOUN[mode][0].toUpperCase() + MODE_NOUN[mode].slice(1)} sign-in failed`, `A ${MODE_NOUN[res.account.role]} account was used on the ${MODE_NOUN[mode]} sign-in`);
+        setErr(`That is a ${MODE_NOUN[res.account.role]} account. Choose “${res.account.role === "clerk" ? "Data clerk" : "Operator"}” under Sign in as.`);
+        return;
+      }
+      setSignedIn(res.user); setStaffAcc(res.account); setMethod(res.user.phone ? "sms" : "email"); setErr("");
+      if (res.account.mustChange) { setNp(""); setNp2(""); setView("newpw"); } else setStep(2);
+      return;
+    }
+
+    // ---- members and the administrator ----
+    const user = await authenticate(account, isAdmin ? resolveAdminUsername(username) : resolveMemberUsername(username), password);
+    const okOther = !user && !isAdmin && !!(await authenticate("admin", resolveAdminUsername(username), password));
     setBusy(false);
 
-    if (okHere) { setErr(""); setStep(2); }
-    else if (okOther) setErr("That is an administrator account. Use “Sign in as administrator” below.");
+    if (!user) failLog(isAdmin ? "Administrator sign-in failed" : "Sign-in failed", okOther ? "Administrator account used on the member sign-in" : "Wrong username or password");
+    if (user) { setSignedIn(user); setMethod(user.phone ? "sms" : "email"); setErr(""); setStep(2); }
+    else if (okOther) setErr("That is an administrator account. Choose “Admin” under Sign in as.");
     else setErr(isAdmin ? "Invalid administrator credentials." : "Invalid username or password. (Demo: see hint below.)");
   }
 
   function verify(e: React.FormEvent) {
     e.preventDefault();
     // Prototype accepts any 6-digit code.
-    if (otp.join("").length === 6) { onLogin(isAdmin ? "admin" : "member"); nav("/"); }
-    else setErr("Enter the 6-digit code (any digits work in this demo).");
+    if (otp.join("").length === 6 && signedIn) {
+      logActivity({
+        category: "Sign-in", action: isAdmin ? "Administrator signed in" : isStaff ? `${MODE_NOUN[mode][0].toUpperCase() + MODE_NOUN[mode].slice(1)} signed in` : "Signed in",
+        detail: "Password + one-time code", actor: displayName(signedIn), actorId: signedIn.id, role: mode,
+      });
+      if (isStaff) recordStaffSignIn(signedIn.id);
+      onLogin(mode, signedIn); nav("/");
+    } else {
+      setErr("Enter the 6-digit code (any digits work in this demo).");
+      logActivity({ category: "Sign-in", action: "Verification code rejected", outcome: "failure", detail: "Incomplete code",
+        actor: signedIn ? displayName(signedIn) : "Unknown", actorId: signedIn?.id ?? "", role: "anonymous" });
+    }
   }
 
   // ---- password reset ----
@@ -91,11 +173,14 @@ export default function Auth({ onLogin }: { onLogin: (role: Role) => void }) {
 
   function sendResetCode(e: React.FormEvent) {
     e.preventDefault();
-    if (rUser.trim() !== creds.username) {
-      setErr(`No ${isAdmin ? "administrator" : "member"} account found for “${rUser.trim() || "…"}”. (Demo: use ${creds.username}.)`);
+    const u = isStaff ? lookupStaffUser(resolveStaffUsername(rUser)) : lookupUser(account, isAdmin ? resolveAdminUsername(rUser) : resolveMemberUsername(rUser));
+    if (!u) {
+      setErr(`No ${MODE_NOUN[mode]} account found for “${rUser.trim() || "…"}”.`);
+      logActivity({ category: "Account", action: "Password reset requested for an unknown account", outcome: "failure", actor: rUser.trim() || "(blank)", actorId: rUser.trim(), role: "anonymous" });
       return;
     }
-    setErr(""); setRStep(2);
+    logActivity({ category: "Account", action: "Password reset requested", actor: displayName(u), actorId: u.id, role: "anonymous" });
+    setResetUser(u); setErr(""); setRStep(2);
   }
   function checkResetCode(e: React.FormEvent) {
     e.preventDefault();
@@ -111,26 +196,67 @@ export default function Auth({ onLogin }: { onLogin: (role: Role) => void }) {
   async function saveNewPassword(e: React.FormEvent) {
     e.preventDefault();
     if (!checks.every((c) => c.ok)) return;
-    setBusy(true); await setPassword(account, np); setBusy(false);
+    setBusy(true);
+    if (isStaff) await setStaffPassword(resetUser!.id, np); else await resetPassword(account, resetUser!.id, np);
+    setBusy(false);
+    logActivity({ category: "Account", action: "Password changed through reset", actor: resetUser ? displayName(resetUser) : rUser.trim(), actorId: rUser.trim(), role: "anonymous" });
     setErr(""); setRStep(4);
   }
 
-  const options: { id: Method; icon: string; title: string; dest: string }[] = [
+  // first sign-in with a temporary password: choose your own before going on
+  async function saveFirstPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!checks.every((c) => c.ok) || !staffAcc) return;
+    setBusy(true); await setStaffPassword(staffAcc.id, np); setBusy(false);
+    logActivity({ category: "Account", action: "Chose a new password at first sign-in", actor: displayName(signedIn!), actorId: staffAcc.id, role: "anonymous" });
+    setNp(""); setNp2(""); setView("signin"); setStep(2);
+  }
+
+  const allOptions: { id: Method; icon: string; title: string; dest: string }[] = [
     { id: "sms", icon: "sms", title: "Text message (SMS)", dest: sms },
     { id: "email", icon: "mail", title: "Email", dest: mail },
   ];
+  const options = allOptions.filter((o) => o.dest);   // only offer contact details the person actually has
 
-  const heading = view === "reset" ? "Reset password" : isAdmin ? "Administrator Sign In" : "Sign In";
+  const heading = view === "reset" ? "Reset password" : view === "newpw" ? "Set your password" : MODE_TITLE[mode];
   const subtitle = view === "reset"
     ? "We'll verify it's you, then you can choose a new password."
-    : isAdmin ? "Restricted to authorised system administrators. Multi-factor authentication is required." : "Sign in securely using multi-factor authentication.";
+    : view === "newpw" ? "You signed in with a temporary password. Choose your own to continue."
+    : isAdmin ? "Restricted to authorised system administrators. Multi-factor authentication is required."
+    : isStaff ? "For staff accounts issued by your administrator. Multi-factor authentication is required."
+    : "Sign in securely using multi-factor authentication.";
+  const userPlaceholder = isAdmin ? "Username, email or phone" : isStaff ? "Username, email or phone" : "National ID, email or phone";
+
+  const passwordFields = (
+    <>
+      <div className="field">
+        <label htmlFor="np">New password <span className="req">*</span></label>
+        <div className="ifield pw">
+          <Icon name="lock" size={17} className="lead" />
+          <input id="np" className="input" autoFocus type={showNp ? "text" : "password"} value={np} onChange={(e) => setNp(e.target.value)} autoComplete="new-password" />
+          {np && <button type="button" onClick={() => setShowNp((v) => !v)}>{showNp ? "Hide" : "Show"}</button>}
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor="np2">Confirm new password <span className="req">*</span></label>
+        <div className="ifield">
+          <Icon name="lock" size={17} className="lead" />
+          <input id="np2" className="input" type={showNp ? "text" : "password"} value={np2} onChange={(e) => setNp2(e.target.value)} autoComplete="new-password" />
+        </div>
+      </div>
+      <ul className="checks" aria-label="Password requirements">
+        {checks.map((c) => <li key={c.label} className={c.ok ? "ok" : ""}><span>{c.ok ? "✓" : "○"}</span>{c.label}</li>)}
+      </ul>
+    </>
+  );
 
   return (
     <div className="auth-wrap">
       <div className="auth-card">
         <div className="brand">
-          <Shield size={64} />
-          {isAdmin && <span className="pill-badge" style={{ background: "var(--navy)", color: "#fff" }}>Administrator</span>}
+          {brand.logo ? <img className="login-logo" src={brand.logo} alt={`${brand.appName} logo`} /> : <Shield size={64} />}
+          <div className="login-app">{brand.appName}</div>
+          {mode !== "member" && <span className="pill-badge" style={{ background: "var(--navy)", color: "#fff" }}>{MODE_BADGE[mode]}</span>}
           <h1>{heading}</h1>
         </div>
         <p className="sub">{subtitle}</p>
@@ -139,16 +265,27 @@ export default function Auth({ onLogin }: { onLogin: (role: Role) => void }) {
         {/* ------------------------------ SIGN IN ------------------------------ */}
         {view === "signin" && step === 1 && (
           <form onSubmit={signIn}>
+            {flash && <Notice kind="warning" title="You were signed out">{flash}</Notice>}
+
             <div className="field">
-              <label htmlFor="u">Username <span className="req">*</span></label>
+              <span className="lbl-like" id="signin-as">Sign in as</span>
+              <div className="rolepick" role="tablist" aria-labelledby="signin-as">
+                {MODES.map((m) => (
+                  <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} className={mode === m.id ? "on" : ""} onClick={() => switchMode(m.id)}>{m.label}</button>
+                ))}
+              </div>
+            </div>
+
+            <div className="field">
+              <label htmlFor="u">Username, email or phone <span className="req">*</span></label>
               <div className="ifield">
                 <Icon name="user" size={17} className="lead" />
                 <input id="u" className="input" value={username} onChange={(e) => setUsername(e.target.value)}
-                  placeholder={isAdmin ? "Administrator username" : "National ID / Username"} autoComplete="username" />
+                  placeholder={userPlaceholder} autoComplete="username" />
               </div>
             </div>
             <div className="field">
-              <label htmlFor="p">Password <span className="req">*</span></label>
+              <label htmlFor="p">{isStaff ? "Password (or temporary password)" : "Password"} <span className="req">*</span></label>
               <div className="ifield pw">
                 <Icon name="lock" size={17} className="lead" />
                 <input id="p" className="input" type={showPw ? "text" : "password"} value={password}
@@ -158,34 +295,45 @@ export default function Auth({ onLogin }: { onLogin: (role: Role) => void }) {
             </div>
             <button type="button" className="link" style={{ marginBottom: 12, fontSize: 14 }} onClick={startReset}>Forgot your password?</button>
             <div className="human-ok"><span className="ok">✓</span> Success!</div>
-            {err && <p role="alert" style={{ color: "var(--err)", fontSize: 14, margin: "0 0 12px" }}>{err}</p>}
-            <button className="btn" type="submit" disabled={busy}>{isAdmin ? "Sign in as administrator" : "Sign In"}</button>
+            {err && <Notice title="Couldn’t sign you in" onClose={() => setErr("")}>{err}</Notice>}
+            <button className="btn" type="submit" disabled={busy}>{mode === "member" ? "Sign In" : `Sign in as ${MODE_NOUN[mode]}`}</button>
 
-            <div className="divider">OR</div>
-            {isAdmin ? (
-              <button type="button" className="btn ghost" onClick={() => switchMode(false)}>← Back to member sign in</button>
-            ) : (
+            {mode === "member" && (
               <>
-                <div className="alt-row">
-                  <button type="button" className="btn ghost">Continue with eCitizen</button>
-                  <button type="button" className="btn ghost" onClick={() => switchMode(true)}>
-                    <Icon name="shield" size={16} /> Sign in as administrator
-                  </button>
-                </div>
+                <div className="divider">OR</div>
+                <a className="btn ghost" href={ECITIZEN_URL} rel="noopener noreferrer">Continue with eCitizen</a>
                 <p className="center muted" style={{ marginTop: 16, fontSize: 14 }}>
-                  Don't have an account? <button type="button" className="link">Create account</button>
+                  Don't have an account? <button type="button" className="link" onClick={() => nav("/register")}>Create account</button>
                 </p>
               </>
             )}
 
-            <div className="demo-hint">
-              <span>{isAdmin ? "Demo admin" : "Demo login"}</span>
-              <span>user <b>{creds.username}</b></span>
-              {custom ? (
-                <span>pass <b>your new password</b> · <button type="button" className="link" onClick={() => { restoreDemoPasswords(); force((n) => n + 1); }}>restore demo</button></span>
-              ) : (
-                <span>pass <b>{creds.password}</b></span>
-              )}
+            {isStaff ? (
+              <div className="demo-hint" style={{ flexDirection: "column", gap: 2 }}>
+                <span>{mode === "operator" ? "Operator accounts are issued by the system administrator." : "Data clerk accounts are issued by an operator or the administrator."}</span>
+                <span>You'll be given a username and a temporary password.</span>
+              </div>
+            ) : (
+              <div className="demo-hint">
+                <span>{isAdmin ? "Demo admin" : "Demo login"}</span>
+                <span>user <b>{creds.username}</b></span>
+                {custom ? (
+                  <span>pass <b>your new password</b> · <button type="button" className="link" onClick={() => { restoreDemoPasswords(); force((n) => n + 1); }}>restore demo</button></span>
+                ) : (
+                  <span>pass <b>{creds.password}</b></span>
+                )}
+              </div>
+            )}
+          </form>
+        )}
+
+        {/* first sign-in with a temporary password */}
+        {view === "newpw" && (
+          <form onSubmit={saveFirstPassword}>
+            {passwordFields}
+            <div className="row" style={{ marginTop: 16 }}>
+              <button type="button" className="btn ghost sm" onClick={() => { resetAll(); }}>Cancel</button>
+              <button type="submit" className="btn sm" disabled={busy || !checks.every((c) => c.ok)}>Save &amp; continue</button>
             </div>
           </form>
         )}
@@ -219,8 +367,9 @@ export default function Auth({ onLogin }: { onLogin: (role: Role) => void }) {
               We sent a 6-digit code via {method === "sms" ? `SMS to ${sms}` : `email to ${mail}`}.
             </p>
             <OtpBoxes value={otp} onChange={setOtp} />
-            {err && <p role="alert" style={{ color: "var(--err)", fontSize: 14 }}>{err}</p>}
-            <p className="center muted" style={{ fontSize: 13 }}>Didn't get it? <button type="button" className="link">Resend code</button></p>
+            {info && !err && <Notice kind="success" title="New code sent" onClose={() => setInfo("")}>{info}</Notice>}
+            {err && <Notice title="That code didn’t work" onClose={() => setErr("")}>{err}</Notice>}
+            <p className="center muted" style={{ fontSize: 13 }}>{cool > 0 ? `You can request a new code in ${cool}s` : <>Didn't get it? <button type="button" className="link" onClick={() => resend(method === "sms" ? sms : mail)}>Resend code</button></>}</p>
             <div className="row" style={{ marginTop: 10 }}>
               <button type="button" className="btn ghost sm" onClick={() => setStep(2)}>Back</button>
               <button type="submit" className="btn sm">Verify &amp; continue</button>
@@ -233,17 +382,17 @@ export default function Auth({ onLogin }: { onLogin: (role: Role) => void }) {
           <form onSubmit={sendResetCode}>
             <h3 style={{ fontSize: 21, marginBottom: 4 }}>Find your account</h3>
             <p className="muted" style={{ margin: "0 0 16px", fontSize: 14.5 }}>
-              Enter your {isAdmin ? "administrator username" : "National ID / username"}. We'll send a code to the phone and email on file ({sms} · {mail}).
+              Enter your {isAdmin ? "administrator username" : isStaff ? "staff username" : "National ID / username"}, or the email or phone number on your account. We'll send a code to the phone or email on file.
             </p>
             <div className="field">
-              <label htmlFor="ru">Username <span className="req">*</span></label>
+              <label htmlFor="ru">Username, email or phone <span className="req">*</span></label>
               <div className="ifield">
                 <Icon name="user" size={17} className="lead" />
                 <input id="ru" className="input" autoFocus value={rUser} onChange={(e) => setRUser(e.target.value)}
-                  placeholder={isAdmin ? "Administrator username" : "National ID / Username"} autoComplete="username" />
+                  placeholder={userPlaceholder} autoComplete="username" />
               </div>
             </div>
-            {err && <p role="alert" style={{ color: "var(--err)", fontSize: 14, margin: "0 0 12px" }}>{err}</p>}
+            {err && <Notice title="Account not found" onClose={() => setErr("")}>{err}</Notice>}
             <div className="row">
               <button type="button" className="btn ghost sm" onClick={() => { setView("signin"); setErr(""); }}>← Back to sign in</button>
               <button type="submit" className="btn gold sm" disabled={!rUser.trim()}>Send reset code</button>
@@ -254,10 +403,11 @@ export default function Auth({ onLogin }: { onLogin: (role: Role) => void }) {
         {view === "reset" && rstep === 2 && (
           <form onSubmit={checkResetCode}>
             <h3 style={{ fontSize: 21, marginBottom: 4 }}>Enter the code</h3>
-            <p className="muted" style={{ margin: 0, fontSize: 14.5 }}>We sent a 6-digit code to {sms} and {mail}.</p>
+            <p className="muted" style={{ margin: 0, fontSize: 14.5 }}>We sent a 6-digit code to {[sms, mail].filter(Boolean).join(" and ")}.</p>
             <OtpBoxes value={rOtp} onChange={setROtp} />
-            {err && <p role="alert" style={{ color: "var(--err)", fontSize: 14 }}>{err}</p>}
-            <p className="center muted" style={{ fontSize: 13 }}>Didn't get it? <button type="button" className="link">Resend code</button></p>
+            {info && !err && <Notice kind="success" title="New code sent" onClose={() => setInfo("")}>{info}</Notice>}
+            {err && <Notice title="That code didn’t work" onClose={() => setErr("")}>{err}</Notice>}
+            <p className="center muted" style={{ fontSize: 13 }}>{cool > 0 ? `You can request a new code in ${cool}s` : <>Didn't get it? <button type="button" className="link" onClick={() => resend([sms, mail].filter(Boolean).join(" and "))}>Resend code</button></>}</p>
             <div className="row" style={{ marginTop: 10 }}>
               <button type="button" className="btn ghost sm" onClick={() => { setRStep(1); setErr(""); }}>Back</button>
               <button type="submit" className="btn sm">Continue</button>
@@ -269,24 +419,7 @@ export default function Auth({ onLogin }: { onLogin: (role: Role) => void }) {
           <form onSubmit={saveNewPassword}>
             <h3 style={{ fontSize: 21, marginBottom: 4 }}>Choose a new password</h3>
             <p className="muted" style={{ margin: "0 0 16px", fontSize: 14.5 }}>Demo only — don't use a password you use anywhere else.</p>
-            <div className="field">
-              <label htmlFor="np">New password <span className="req">*</span></label>
-              <div className="ifield pw">
-                <Icon name="lock" size={17} className="lead" />
-                <input id="np" className="input" autoFocus type={showNp ? "text" : "password"} value={np} onChange={(e) => setNp(e.target.value)} autoComplete="new-password" />
-                {np && <button type="button" onClick={() => setShowNp((v) => !v)}>{showNp ? "Hide" : "Show"}</button>}
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="np2">Confirm new password <span className="req">*</span></label>
-              <div className="ifield">
-                <Icon name="lock" size={17} className="lead" />
-                <input id="np2" className="input" type={showNp ? "text" : "password"} value={np2} onChange={(e) => setNp2(e.target.value)} autoComplete="new-password" />
-              </div>
-            </div>
-            <ul className="checks" aria-label="Password requirements">
-              {checks.map((c) => <li key={c.label} className={c.ok ? "ok" : ""}><span>{c.ok ? "✓" : "○"}</span>{c.label}</li>)}
-            </ul>
+            {passwordFields}
             <div className="row" style={{ marginTop: 16 }}>
               <button type="button" className="btn ghost sm" onClick={() => setRStep(2)}>Back</button>
               <button type="submit" className="btn sm" disabled={busy || !checks.every((c) => c.ok)}>Update password</button>

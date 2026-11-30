@@ -63,6 +63,37 @@ admin + member system.
   A client-side guard is only a UX convenience and is not security.
 - Never ship default/demo credentials; log every admin sign-in and admin action to the audit trail.
 
+### Operators and data clerks (staff hierarchy)
+- Three staff levels below the public: **system administrator** → up to **5 operators** → **unlimited data clerks**.
+- The administrator creates operators (hard limit of 5, enforced on the server) and decides each operator's **privileges**
+  (view members, edit members, export, bulk registration, bulk-change, view activity, manage data clerks).
+- Operators create and manage data clerks (suspend, reset password, edit privileges, remove) and can grant a clerk only
+  the clerk-level privileges they hold themselves — a clerk can never hold more than the operator who manages them.
+  Removing an operator moves their clerks to another operator or suspends them.
+- Staff sign in through a **"Sign in as"** chooser (Member / Operator / Data clerk / Administrator). Accounts are issued
+  with a one-time temporary password shown once; the person must choose their own at first sign-in. MFA is required.
+- A suspended or removed account loses access immediately. Operators see only their own and their clerks' activity.
+- Check every privilege on the server for every request; never rely on hidden menu items.
+
+### Activity log (admin)
+- Admin-only **Activity log** showing who did what and when, for: sign-ins (success and failure), sign-outs, account
+  creation, password resets, membership registration and resignation, admin edits and bulk changes, bulk uploads,
+  branding changes, applications and document requests, and blocked attempts to reach admin pages.
+- Each entry: time, actor (name, ID, role), category, action, detail, outcome, event ID. Filter by category, outcome
+  and date range, free-text search, sort by time, page through results, export to CSV.
+- **Append-only and server-side:** entries can be read and exported but never edited or deleted, including by admins.
+  Record IP address and device for each event, never record passwords or one-time codes, and apply a retention policy.
+
+### Admin: Members list and bulk modify
+- Admin-only **Members** page listing every person — registered with a party or not — with: name, national ID,
+  party, status, county, source (self sign-up / member registration / bulk upload / admin), last updated.
+- Search (name, ID, party, county), filter by status and by party, click-to-sort on every column (people with no
+  party always sort last), quick party chips with counts, pagination, and CSV export (guard against spreadsheet
+  formula injection).
+- **Bulk modify:** select rows (selection clears whenever filters change, so hidden rows are never touched), then
+  change party or unregister. Show a confirmation that counts exactly who changes, apply it as one transaction,
+  offer **Undo**, and write an immutable audit entry (who, what, how many, when). Authorise server-side.
+
 ### NEW FEATURE — Bulk Member Registration (admin)
 
 Goal: an admin onboards many members at once instead of one-by-one, **without losing per-member
