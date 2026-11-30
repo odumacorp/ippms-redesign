@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Crumb, Combobox, PARTIES } from "./ui";
+import { Crumb, Combobox, PARTIES, COUNTIES } from "./ui";
+import { CONSTITUENCIES, wardsFor, pollingCentresFor } from "../data/kenya";
 import { Icon } from "../icons";
 import {
-  bulkSetParty, restoreMembers, updateMember, useAudit, useMembers, type Member,
+  BULK_FIELDS, bulkChanges, bulkSetParty, bulkUpdateMembers, restoreMembers, updateMember, useAudit, useMembers, type BulkPatch, type Member,
 } from "../members";
 import MemberDrawer, { type MemberPatch } from "./MemberEditor";
 import { useAccess, useUser } from "../auth";
@@ -12,7 +13,7 @@ import { notifySupervisors } from "../supervisors";
 
 type SortKey = "name" | "id" | "party" | "status" | "county" | "updated";
 type Status = "all" | "registered" | "unregistered";
-type Pending = { kind: "party"; party: string } | { kind: "unregister" } | null;
+type Pending = { kind: "fields"; patch: BulkPatch } | { kind: "unregister" } | null;
 
 const PAGE_SIZES = [10, 25, 50];
 const SORTS: Record<string, { key: SortKey; dir: "asc" | "desc" }> = {
@@ -48,6 +49,7 @@ export default function MembersPage() {
   const members = useMembers();
   const { can } = useAccess();
   const canEdit = can("members.edit"), canBulk = can("members.bulk"), canExport = can("members.export");
+  const canSelect = canBulk || canExport || canEdit;     // ticking rows: to edit, export, or (with the bulk privilege) change them together
   const audit = useAudit();
 
   const [q, setQ] = useState("");
@@ -57,8 +59,9 @@ export default function MembersPage() {
   const [pageSize, setPageSize] = useState(25);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [targetParty, setTargetParty] = useState("");
+  const [bulk, setBulk] = useState<BulkPatch>({});          // multi-edit: only the filled-in fields are changed
   const [editId, setEditId] = useState<string | null>(null);
+  const [editQueue, setEditQueue] = useState<string[] | null>(null);   // "Edit selected": the editor steps through only these
   const [pending, setPending] = useState<Pending>(null);
   const [last, setLast] = useState<{ previous: Member[]; text: string } | null>(null);
   const headCheck = useRef<HTMLInputElement>(null);
@@ -138,7 +141,7 @@ export default function MembersPage() {
   const rows = filtered.slice(start, start + pageSize);
 
   // Changing what is shown clears the selection, so a bulk change can never touch people you can't see.
-  useEffect(() => { setSelected(new Set()); setPending(null); setPage(1); }, [q, status, partyFilter, pageSize]);
+  useEffect(() => { setSelected(new Set()); setPending(null); setBulk({}); setPage(1); }, [q, status, partyFilter, pageSize]);
 
   const allOnPage = rows.length > 0 && rows.every((m) => selected.has(m.id));
   const someOnPage = rows.some((m) => selected.has(m.id));
@@ -150,9 +153,17 @@ export default function MembersPage() {
 
   // ---- editing one member at a time ----
   const editMember = editId ? members.find((m) => m.id === editId) ?? null : null;
-  const editIndex = editId ? filtered.findIndex((m) => m.id === editId) : -1;   // position in the list as currently sorted/filtered
-  const prevId = editIndex > 0 ? filtered[editIndex - 1].id : null;
-  const nextId = editIndex >= 0 && editIndex < filtered.length - 1 ? filtered[editIndex + 1].id : null;
+  // Previous / next walk the selected members, or otherwise the list as currently sorted and filtered.
+  // The selected order is fixed when editing starts, so saving a change doesn't reshuffle it.
+  const editOrder = editQueue ?? filtered.map((m) => m.id);
+  const editIndex = editId ? editOrder.indexOf(editId) : -1;
+  const prevId = editIndex > 0 ? editOrder[editIndex - 1] : null;
+  const nextId = editIndex >= 0 && editIndex < editOrder.length - 1 ? editOrder[editIndex + 1] : null;
+  const openOne = (id: string) => { setEditQueue(null); setEditId(id); };
+  function editSelected() {
+    const ids = filtered.filter((m) => selected.has(m.id)).map((m) => m.id);
+    if (ids.length) { setEditQueue(ids); setEditId(ids[0]); }
+  }
 
   function saveMember(id: string, patch: MemberPatch) {
     const previous = updateMember(id, patch);
@@ -170,8 +181,16 @@ export default function MembersPage() {
   function toggleSort(key: SortKey) {
     setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "updated" ? "desc" : "asc" }));
   }
-  function toggleRow(id: string) {
-    setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  // One row at a time, or Shift-click a second row to tick / untick everyone in between on this page.
+  const lastRow = useRef<string | null>(null);
+  function toggleRow(id: string, range: boolean) {
+    const ids = rows.map((m) => m.id);
+    const from = range && lastRow.current ? ids.indexOf(lastRow.current) : -1, to = ids.indexOf(id);
+    const on = !selected.has(id);
+    const hits = from >= 0 && to >= 0 ? ids.slice(Math.min(from, to), Math.max(from, to) + 1) : [id];
+    setSelected((s) => { const n = new Set(s); hits.forEach((x) => (on ? n.add(x) : n.delete(x))); return n; });
+    setPending(null);
+    lastRow.current = id;
   }
   function togglePage() {
     setSelected((s) => { const n = new Set(s); rows.forEach((m) => (allOnPage ? n.delete(m.id) : n.add(m.id))); return n; });
@@ -183,18 +202,24 @@ export default function MembersPage() {
   function review(p: Pending) { setPending(p); }
   function apply() {
     if (!pending) return;
-    const ids = selectedMembers.map((m) => m.id);
-    const party = pending.kind === "party" ? pending.party : null;
-    const previous = bulkSetParty(ids, party);
-    setLast({
-      previous,
-      text: party ? `${ids.length} member${ids.length === 1 ? "" : "s"} set to ${party}.` : `${ids.length} member${ids.length === 1 ? "" : "s"} unregistered.`,
-    });
-    notifySupervisors("Bulk change to members", (who) => party ? `${who} set ${ids.length} member${ids.length === 1 ? "" : "s"} to ${party}.` : `${who} unregistered ${ids.length} member${ids.length === 1 ? "" : "s"}.`,
-      { details: previous.slice(0, 200).map((m) => ({ label: `${m.name} (${m.id})`, from: m.party ?? "Unregistered", to: party ?? "Unregistered" })),
-        changes: previous.slice(0, 200).map((m) => ({ id: m.id, name: m.name, fields: [{ key: "party", label: "Party", from: m.party ?? "Unregistered", to: party ?? "Unregistered" }] })),
-        link: "/admin/members?review={id}", linkLabel: "View the changed members" });
-    setSelected(new Set()); setPending(null); setTargetParty("");
+    const patch = pending.kind === "fields" ? pending.patch : null;
+    // only the people who really change are recorded, reported and undone
+    const previous = patch
+      ? bulkUpdateMembers(selectedMembers.map((m) => m.id), patch)
+      : bulkSetParty(selectedMembers.filter((m) => m.party).map((m) => m.id), null);
+    const n = previous.length, people = `${n} member${n === 1 ? "" : "s"}`;
+    const what = patch ? BULK_FIELDS.filter((k) => patch[k]).map((k) => `${FIELD_LABEL[k].toLowerCase()} to ${patch[k]}`).join(", ") : "";
+    setLast({ previous, text: patch ? `${people} updated: ${what}.` : `${people} unregistered.` });
+    const changes = previous.map((m) => ({
+      id: m.id, name: m.name,
+      fields: patch
+        ? Object.entries(bulkChanges(m, patch)).map(([k, to]) => ({ key: k, label: FIELD_LABEL[k], from: show(m[k as keyof Member]), to: show(to) }))
+        : [{ key: "party", label: "Party", from: show(m.party), to: "Unregistered" }],
+    }));
+    notifySupervisors("Bulk change to members", (who) => (patch ? `${who} set ${what} for ${people}.` : `${who} unregistered ${people}.`),
+      { details: changes.flatMap((c) => c.fields.map((x) => ({ label: `${c.name} (${c.id}) · ${x.label}`, from: x.from, to: x.to }))).slice(0, 200),
+        changes: changes.slice(0, 200), link: "/admin/members?review={id}", linkLabel: "View the changed members" });
+    setSelected(new Set()); setPending(null); setBulk({});
   }
   function undo() { if (!last) return; restoreMembers(last.previous); notifySupervisors("Member change undone", (who) => `${who} undid their last change (${last.previous.length} member${last.previous.length === 1 ? "" : "s"} restored).`, { details: last.previous.slice(0, 200).map((m) => ({ label: `${m.name} (${m.id})`, to: m.party ?? "Unregistered" })) }); setLast(null); }
 
@@ -204,11 +229,22 @@ export default function MembersPage() {
       const reg = selectedMembers.filter((m) => m.party).length;
       return { n: reg, text: `Remove ${reg} registered member${reg === 1 ? "" : "s"} from their party. ${selectedMembers.length - reg} selected ${selectedMembers.length - reg === 1 ? "is" : "are"} already unregistered and won't change.` };
     }
-    const toNew = selectedMembers.filter((m) => !m.party).length;
-    const moving = selectedMembers.filter((m) => m.party && m.party !== pending.party).length;
-    const same = selectedMembers.filter((m) => m.party === pending.party).length;
-    return { n: toNew + moving, text: `Set the party to ${pending.party}: ${toNew} unregistered will be registered, ${moving} will move from another party${same ? `, ${same} already belong to it and won't change` : ""}.` };
+    const diffs = selectedMembers.map((m) => ({ m, d: bulkChanges(m, pending.patch) }));
+    const n = diffs.filter((x) => Object.keys(x.d).length).length;
+    if (n === 0) return { n, text: "The selected members already have these values." };
+    const parts = BULK_FIELDS.flatMap((k) => {
+      const set = diffs.filter((x) => x.d[k]).length, cleared = diffs.filter((x) => k in x.d && !x.d[k]).length;
+      return [
+        ...(set ? [`${FIELD_LABEL[k]} → ${pending.patch[k]} for ${set}`] : []),
+        ...(cleared ? [`${FIELD_LABEL[k]} cleared for ${cleared} whose location changes`] : []),
+      ];
+    });
+    const registering = diffs.filter((x) => x.d.party && !x.m.party).length;
+    const rest = selectedMembers.length - n;
+    return { n, text: `${parts.join("; ")}.${registering ? ` ${registering} unregistered will be registered.` : ""}${rest ? ` ${rest} won't change.` : ""}` };
   })();
+  const choose = (patch: BulkPatch) => { setBulk(patch); setPending(null); };
+  const bulkOn = Object.values(bulk).some(Boolean);
 
   const SortTh = ({ k, children, w }: { k: SortKey; children: React.ReactNode; w?: number }) => (
     <th style={{ width: w }} aria-sort={sort.key === k ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
@@ -288,23 +324,48 @@ export default function MembersPage() {
         )}
 
         {/* ---- bulk bar ---- */}
-        {canBulk && selected.size > 0 && (
+        {canSelect && selected.size > 0 && (
           <div className="bulkbar">
             <div className="bb-top">
               <b>{selected.size} selected</b>
               {allOnPage && filtered.length > rows.length && selected.size < filtered.length && (
                 <button className="link" onClick={() => setSelected(new Set(filtered.map((m) => m.id)))}>Select all {filtered.length} matching</button>
               )}
+              {canEdit && <button className="btn sm" onClick={editSelected}>✎ Edit {selected.size} selected</button>}
+              <span className="muted" style={{ fontSize: 13 }}>Shift-click to select a range</span>
               <span style={{ flex: 1 }} />
               <button className="link" style={{ color: "var(--muted)" }} onClick={() => { setSelected(new Set()); setPending(null); }}>Clear selection</button>
             </div>
-            <div className="bb-actions">
-              <div style={{ width: 300, maxWidth: "100%" }}>
-                <Combobox value={targetParty} onChange={(v) => { setTargetParty(v); setPending(null); }} options={PARTIES} clearable={false} placeholder="Set party to… (type to search)" />
+            {canBulk && <>
+            <p className="muted" style={{ fontSize: 13, margin: "0 0 8px" }}>Edit party registration for everyone selected. Blank fields don’t change. Choose a county to pick a constituency, then a ward.</p>
+            <div className="bb-actions" style={{ flexWrap: "wrap", alignItems: "flex-end" }}>
+              <div style={{ width: 240, maxWidth: "100%" }}>
+                <label style={{ display: "block", fontSize: 12.5, marginBottom: 4 }}>Party</label>
+                <Combobox value={bulk.party ?? ""} onChange={(v) => choose({ ...bulk, party: v })} options={PARTIES} placeholder="No change" />
               </div>
-              <button className="btn sm" disabled={!targetParty} onClick={() => review({ kind: "party", party: targetParty })}>Change party</button>
+              <div style={{ width: 240, maxWidth: "100%" }}>
+                <label style={{ display: "block", fontSize: 12.5, marginBottom: 4 }}>County</label>
+                <Combobox value={bulk.county ?? ""} onChange={(v) => choose({ party: bulk.party, county: v })} options={COUNTIES} placeholder="No change" />
+              </div>
+              <div style={{ width: 240, maxWidth: "100%" }}>
+                <label style={{ display: "block", fontSize: 12.5, marginBottom: 4 }}>Constituency</label>
+                <Combobox value={bulk.constituency ?? ""} onChange={(v) => choose({ party: bulk.party, county: bulk.county, constituency: v })} options={bulk.county ? CONSTITUENCIES[bulk.county] ?? [] : []} disabled={!bulk.county} placeholder="No change" />
+              </div>
+              <div style={{ width: 240, maxWidth: "100%" }}>
+                <label style={{ display: "block", fontSize: 12.5, marginBottom: 4 }}>Ward</label>
+                <Combobox value={bulk.ward ?? ""} onChange={(v) => choose({ ...bulk, ward: v, pollingCentre: "" })} options={wardsFor(bulk.constituency ?? "")} disabled={!bulk.constituency} placeholder="No change" />
+              </div>
+              <div style={{ width: 240, maxWidth: "100%" }}>
+                <label style={{ display: "block", fontSize: 12.5, marginBottom: 4 }}>Polling centre</label>
+                <Combobox value={bulk.pollingCentre ?? ""} onChange={(v) => choose({ ...bulk, pollingCentre: v })} options={pollingCentresFor(bulk.ward ?? "")} disabled={!bulk.ward} placeholder="No change" />
+              </div>
+            </div>
+            <div className="bb-actions" style={{ marginTop: 10 }}>
+              <button className="btn sm" disabled={!bulkOn} onClick={() => review({ kind: "fields", patch: bulk })}>Review changes</button>
+              {bulkOn && <button className="link" style={{ fontSize: 13 }} onClick={() => choose({})}>Reset fields</button>}
               <button className="btn ghost sm" style={{ color: "var(--err)", borderColor: "#f0c4c4" }} onClick={() => review({ kind: "unregister" })}>Unregister</button>
             </div>
+            </>}
 
             {pending && summary && (
               <div className="confirm" role="alertdialog" aria-label="Confirm bulk change">
@@ -326,7 +387,7 @@ export default function MembersPage() {
           <table>
             <thead>
               <tr>
-                {canBulk && <th style={{ width: 44 }}><input ref={headCheck} type="checkbox" aria-label="Select all on this page" checked={allOnPage} onChange={togglePage} /></th>}
+                {canSelect && <th style={{ width: 44 }}><input ref={headCheck} type="checkbox" aria-label="Select all on this page" checked={allOnPage} onChange={togglePage} /></th>}
                 <SortTh k="name">Name</SortTh>
                 <SortTh k="id">National ID</SortTh>
                 <SortTh k="party">Party</SortTh>
@@ -341,8 +402,8 @@ export default function MembersPage() {
             <tbody>
               {rows.map((m) => (
                 <tr key={m.id} className={`${selected.has(m.id) ? "sel" : ""} ${changeOf.get(m.id)?.isNew ? "newrow" : ""}`}>
-                  {canBulk && <td><input type="checkbox" aria-label={`Select ${m.name}`} checked={selected.has(m.id)} onChange={() => toggleRow(m.id)} /></td>}
-                  <td className={hit(m, "name") ? "chg" : ""} title={hit(m, "name") ? `Was: ${hit(m, "name")!.from}` : undefined}>{canEdit ? <button className="rowlink" onClick={() => setEditId(m.id)}>{m.name}</button> : <b>{m.name}</b>}{changeOf.get(m.id)?.isNew && <span className="tag ok" style={{ marginLeft: 8 }}>New</span>}<div className={`muted ${hit(m, "email") || hit(m, "phone") ? "chg-in" : ""}`} style={{ fontSize: 12.5 }}>{m.email || m.phone}</div></td>
+                  {canSelect && <td><input type="checkbox" aria-label={`Select ${m.name}`} checked={selected.has(m.id)} onChange={(e) => toggleRow(m.id, (e.nativeEvent as MouseEvent).shiftKey)} /></td>}
+                  <td className={hit(m, "name") ? "chg" : ""} title={hit(m, "name") ? `Was: ${hit(m, "name")!.from}` : undefined}>{canEdit ? <button className="rowlink" onClick={() => openOne(m.id)}>{m.name}</button> : <b>{m.name}</b>}{changeOf.get(m.id)?.isNew && <span className="tag ok" style={{ marginLeft: 8 }}>New</span>}<div className={`muted ${hit(m, "email") || hit(m, "phone") ? "chg-in" : ""}`} style={{ fontSize: 12.5 }}>{m.email || m.phone}</div></td>
                   <td className="mono">{m.id}</td>
                   <td className={hit(m, "party") ? "chg" : ""} title={hit(m, "party") ? `Was: ${hit(m, "party")!.from}` : undefined}>{m.party ?? <span className="muted">—</span>}</td>
                   <td className={hit(m, "party") ? "chg" : ""}><span className={`tag ${m.party ? "ok" : "pending"}`}>{m.party ? "Registered" : "Unregistered"}</span></td>
@@ -358,11 +419,11 @@ export default function MembersPage() {
                       ))}
                     </td>
                   )}
-                  {canEdit && <td><button className="btn ghost sm" style={{ padding: "6px 14px" }} aria-label={`Edit ${m.name}`} onClick={() => setEditId(m.id)}>Edit</button></td>}
+                  {canEdit && <td><button className="btn ghost sm" style={{ padding: "6px 14px" }} aria-label={`Edit ${m.name}`} onClick={() => openOne(m.id)}>Edit</button></td>}
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={7 + (rv ? 1 : 0) + (canBulk ? 1 : 0) + (canEdit ? 1 : 0)} style={{ textAlign: "center", padding: 40 }} className="muted">
+                <tr><td colSpan={7 + (rv ? 1 : 0) + (canSelect ? 1 : 0) + (canEdit ? 1 : 0)} style={{ textAlign: "center", padding: 40 }} className="muted">
                   {partyFilter && !q && status === "all" ? <>No members are registered in <b>{partyFilter}</b> yet.</> : <>No members match these filters.</>}{" "}
                   {filtersOn && <button className="link" onClick={clearFilters}>Clear filters</button>}
                 </td></tr>
@@ -393,12 +454,12 @@ export default function MembersPage() {
           member={editMember}
           changes={changeOf.get(editMember.id)?.fields}
           position={editIndex >= 0 ? editIndex + 1 : 0}
-          total={filtered.length}
+          total={editOrder.length}
           hasPrev={!!prevId}
           hasNext={!!nextId}
           onPrev={() => prevId && setEditId(prevId)}
           onNext={() => nextId && setEditId(nextId)}
-          onClose={() => setEditId(null)}
+          onClose={() => { setEditId(null); setEditQueue(null); }}
           onSave={saveMember}
         />
       )}

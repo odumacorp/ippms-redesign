@@ -84,6 +84,8 @@ export function useMembers(): Member[] {
 }
 
 // ---------------- keeping each member's own view in step ----------------
+const pick = (next: string | null | undefined, own: string | undefined, none: string) => (next === undefined ? own ?? none : next ?? none);
+
 /** What the member sees on their own Registration Status page. */
 function syncMembershipRecord(m: Member) {
   const k = membershipKey(m.id);
@@ -98,8 +100,9 @@ function syncMembershipRecord(m: Member) {
   };
   localStorage.setItem(k, JSON.stringify({
     ...base, party: m.party,
-    county: m.county ?? base.county ?? "—", constituency: m.constituency ?? base.constituency ?? "—",
-    ward: m.ward ?? base.ward ?? "—", pollingCentre: m.pollingCentre ?? base.pollingCentre ?? "",
+    // undefined = the registry never held this value (keep the member's own); null = it was cleared
+    county: pick(m.county, base.county, "—"), constituency: pick(m.constituency, base.constituency, "—"),
+    ward: pick(m.ward, base.ward, "—"), pollingCentre: pick(m.pollingCentre, base.pollingCentre, ""),
   }));
 }
 
@@ -143,6 +146,44 @@ export function bulkSetParty(ids: string[], party: string | null): Member[] {
   });
   writeAll(next);
   logAudit(party ? `Set party to ${party}` : "Unregistered (removed from party)", ids.length);
+  return previous;
+}
+
+// ---- party registration fields changed for many members at once ----
+export const BULK_FIELDS = ["party", "county", "constituency", "ward", "pollingCentre"] as const;
+export type BulkField = (typeof BULK_FIELDS)[number];
+export type BulkPatch = Partial<Record<BulkField, string>>;
+
+/** What actually changes for one person. Blank fields are left alone. Moving someone to a different county, constituency
+ *  or ward clears the levels below it (unless new values were chosen), because the old ones no longer belong there. */
+export function bulkChanges(m: Member, patch: BulkPatch): Partial<Pick<Member, BulkField>> {
+  const out: Partial<Pick<Member, BulkField>> = {};
+  let moved = false;          // true once a higher location level has changed
+  for (const k of BULK_FIELDS) {
+    const old = m[k] || null;
+    const next = patch[k] || (k !== "party" && moved ? null : old);
+    if (next === old) continue;
+    out[k] = next;
+    if (k !== "party") moved = true;
+  }
+  return out;
+}
+
+/** Applies the patch to the chosen people. Returns the previous records of those who changed, so it can be undone. */
+export function bulkUpdateMembers(ids: string[], patch: BulkPatch): Member[] {
+  const set = new Set(ids);
+  const previous: Member[] = [];
+  const next = readAll().map((m) => {
+    if (!set.has(m.id)) return m;
+    const diff = bulkChanges(m, patch);
+    if (!Object.keys(diff).length) return m;
+    previous.push(m);
+    const changed: Member = { ...m, ...diff, source: "Admin", updated: new Date().toISOString() };
+    syncMembershipRecord(changed);
+    return changed;
+  });
+  writeAll(next);
+  logAudit(`Bulk edit: ${BULK_FIELDS.filter((k) => patch[k]).map((k) => `${k} → ${patch[k]}`).join(", ")}`, previous.length);
   return previous;
 }
 

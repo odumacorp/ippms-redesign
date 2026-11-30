@@ -15,6 +15,9 @@ import { useStaff } from "../staff";
 
 type Stage = 1 | 2 | 3 | 4;
 
+// Spreadsheet formats read with the xlsx library: Excel workbooks and templates (old and new), OpenDocument, and tab-separated text.
+const SHEET_TYPES = [".xlsx", ".xlsm", ".xlsb", ".xls", ".xltx", ".xltm", ".xlt", ".xml", ".ods", ".fods", ".tsv"];
+
 export default function Bulk() {
   const access = useAccess();
   const me = useUser();
@@ -41,13 +44,18 @@ export default function Bulk() {
     try {
       if (name.endsWith(".csv") || file.type === "text/csv") {
         setRaw(await file.text());
-      } else if (name.endsWith(".xlsx") || name.endsWith(".xls")) {
-        const XLSX = await import("xlsx");
+      } else if (SHEET_TYPES.some((ext) => name.endsWith(ext))) {
+        const XLSX = await import("xlsx").catch(() => null);
+        if (!XLSX) {
+          setUploadMsg({ kind: "err", text: "The spreadsheet reader didn’t load. Refresh the page and try again." });
+          e.target.value = "";
+          return;
+        }
         const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
         const ws = wb.Sheets[wb.SheetNames[0]];
         setRaw(XLSX.utils.sheet_to_csv(ws));
       } else {
-        setUploadMsg({ kind: "err", text: `Unsupported file type: ${file.name}. Use .csv, .xls or .xlsx.` });
+        setUploadMsg({ kind: "err", text: `Unsupported file type: ${file.name}. Use .csv or one of ${SHEET_TYPES.join(", ")}.` });
         e.target.value = "";
         return;
       }
@@ -102,8 +110,20 @@ export default function Bulk() {
   function setEntered(uid: string, v: string) {
     setRows((rs) => rs.map((r) => (r.uid === uid && (r.reg === "sent" || r.reg === "failed") ? { ...r, entered: v } : r)));
   }
-  function setAttested(uid: string, v: boolean) {
-    setRows((rs) => rs.map((r) => (r.uid === uid && (r.reg === "sent" || r.reg === "failed") ? { ...r, attested: v } : r)));
+  // Consent ticks: one at a time, a Shift-click range, or all from the column header. Each member still needs their own signature.
+  const lastTicked = useRef<string | null>(null);
+  const attestable = rows.filter((r) => r.reg === "sent" || r.reg === "failed");
+  const attestedCount = attestable.filter((r) => r.attested).length;
+  const unsigned = attestable.filter((r) => r.attested && (r.signature ?? "").trim().length < 2).length;
+  function markAttested(uids: string[], v: boolean) {
+    const ids = new Set(uids);
+    setRows((rs) => rs.map((r) => (ids.has(r.uid) && (r.reg === "sent" || r.reg === "failed") ? { ...r, attested: v } : r)));
+  }
+  function setAttested(uid: string, v: boolean, range: boolean) {
+    const ids = attestable.map((r) => r.uid);
+    const from = range && lastTicked.current ? ids.indexOf(lastTicked.current) : -1, to = ids.indexOf(uid);
+    markAttested(from >= 0 && to >= 0 ? ids.slice(Math.min(from, to), Math.max(from, to) + 1) : [uid], v);
+    lastTicked.current = uid;
   }
   function setSignature(uid: string, v: string) {
     setRows((rs) => rs.map((r) => (r.uid === uid && (r.reg === "sent" || r.reg === "failed") ? { ...r, signature: v } : r)));
@@ -181,7 +201,7 @@ export default function Bulk() {
           </div>
           <div className="field">
             <label>Members list <span className="muted">(columns: national_id, full_name, phone, email, party)</span></label>
-            <input ref={fileRef} type="file" accept=".csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style={{ display: "none" }} onChange={onFile} />
+            <input ref={fileRef} type="file" accept={[".csv", ...SHEET_TYPES, "text/csv"].join(",")} style={{ display: "none" }} onChange={onFile} />
             <div className="toolbar" style={{ margin: "0 0 10px" }}>
               <button className="btn ghost sm" onClick={() => fileRef.current?.click()}>⬆ Upload CSV / Excel file</button>
               <span className="muted" style={{ fontSize: 13 }}>or paste rows below</span>
@@ -242,7 +262,19 @@ export default function Bulk() {
                   <th className="rownum">#</th>
                   <th>National ID</th><th>Full name</th><th>Phone</th><th>Email</th><th>Party</th>
                   <th>Row</th>
-                  {stage >= 3 && <th>{mode === "otp" ? "Member code" : "Consent & signature"}</th>}
+                  {stage >= 3 && (
+                    <th>
+                      {mode === "attest" && stage === 3 ? (
+                        <label style={{ display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", cursor: "pointer" }} title="Tick or untick every member. Shift-click two rows to tick a range.">
+                          <input type="checkbox" aria-label="Mark all members present and consented"
+                            checked={attestable.length > 0 && attestedCount === attestable.length}
+                            ref={(el) => { if (el) el.indeterminate = attestedCount > 0 && attestedCount < attestable.length; }}
+                            onChange={() => markAttested(attestable.map((r) => r.uid), attestedCount < attestable.length)} />
+                          Consent &amp; signature ({attestedCount}/{attestable.length})
+                        </label>
+                      ) : mode === "otp" ? "Member code" : "Consent & signature"}
+                    </th>
+                  )}
                   {stage >= 3 && <th>Registration</th>}
                   {editable && <th></th>}
                 </tr>
@@ -284,7 +316,7 @@ export default function Bulk() {
                         ) : (
                           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                             <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 13, whiteSpace: "nowrap" }}>
-                              <input type="checkbox" checked={!!r.attested} onChange={(e) => setAttested(r.uid, e.target.checked)} /> present &amp; consented
+                              <input type="checkbox" checked={!!r.attested} onChange={(e) => setAttested(r.uid, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} /> present &amp; consented
                             </label>
                             <input className="grid-in" style={{ minWidth: 110, maxWidth: 140, fontStyle: "italic" }} value={r.signature ?? ""} placeholder="signature" onChange={(e) => setSignature(r.uid, e.target.value)} />
                           </div>
@@ -312,6 +344,13 @@ export default function Bulk() {
               </tbody>
             </table>
           </div>
+
+          {stage === 3 && mode === "attest" && (
+            <p className="muted" style={{ fontSize: 13, margin: "10px 0 0" }}>
+              Tick the box in the column header to select everyone, or Shift-click to select a range. Tick only members who are present and have consented.
+              {unsigned > 0 && <> <b>{unsigned}</b> ticked member{unsigned === 1 ? " still needs" : "s still need"} a signature.</>}
+            </p>
+          )}
 
           <div className="toolbar">
             {stage >= 2 && <button className="btn ghost sm" onClick={back}>← Back</button>}

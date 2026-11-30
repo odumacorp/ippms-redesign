@@ -254,6 +254,7 @@ export default function Register() {
               We sent a 6-digit code {method === "sms" ? "by SMS to" : "by email to"} <b>{destination}</b>.
             </p>
             <OtpBoxes value={otp} onChange={setOtp} />
+            <div className="demo-hint" style={{ marginTop: 0, marginBottom: 12 }}><span>Demo: enter any 6 digits, e.g. <b>123456</b></span></div>
             {err("otp")}
             <p className="center muted" style={{ fontSize: 13 }}>
               {cooldown > 0

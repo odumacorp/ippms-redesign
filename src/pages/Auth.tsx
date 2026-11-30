@@ -7,7 +7,8 @@ import { useBranding } from "../branding";
 import { Notice } from "./ui";
 import { ECITIZEN_URL } from "../ecitizen";
 import { authenticate, lookupUser, resetPassword, resolveMemberUsername, resolveAdminUsername, hasCustomPassword, restoreDemoPasswords, type Account } from "../creds";
-import { authenticateStaff, lookupStaffUser, resolveStaffUsername, recordStaffSignIn, setStaffPassword, type StaffAccount } from "../staff";
+import { authenticateStaff, lookupStaffUser, resolveStaffUsername, recordStaffSignIn, setStaffPassword, type StaffAccount, useStaff } from "../staff";
+import { DEMO_STAFF, DEMO_STAFF_PASSWORD } from "../demoStaff";
 import { ADMIN_USER, DEMO_USER, displayName, type User } from "../session";
 import { logActivity } from "../activity";
 import type { Role } from "../auth";
@@ -50,6 +51,9 @@ export default function Auth({ onLogin }: { onLogin: (role: Role, user: User) =>
   const isStaff = mode === "operator" || mode === "clerk";
   const account: Account = isAdmin ? "admin" : "member";       // only used for the member / admin demo accounts
   const brand = useBranding();
+  // demo staff accounts that still exist, for the hint under the staff sign-in
+  const staffList = useStaff();
+  const demoStaff = staffList.filter((a) => a.role === mode && DEMO_STAFF.some((d) => d.id === a.id));
   const loc = useLocation();
   const prefill = (loc.state as { username?: string } | null)?.username ?? "";
 
@@ -312,6 +316,12 @@ export default function Auth({ onLogin }: { onLogin: (role: Role, user: User) =>
               <div className="demo-hint" style={{ flexDirection: "column", gap: 2 }}>
                 <span>{mode === "operator" ? "Operator accounts are issued by the system administrator." : "Data clerk accounts are issued by an operator or the administrator."}</span>
                 <span>You'll be given a username and a temporary password.</span>
+                {demoStaff.map((a) => (
+                  <span key={a.id}>
+                    Demo {MODE_NOUN[mode]} · user <button type="button" className="link" onClick={() => { setUsername(a.id); setErr(""); }}><b>{a.id}</b></button>
+                    {" "}pass <b>{DEMO_STAFF_PASSWORD[a.role]}</b>{a.status !== "active" && " (suspended)"}
+                  </span>
+                ))}
               </div>
             ) : (
               <div className="demo-hint">
@@ -367,6 +377,7 @@ export default function Auth({ onLogin }: { onLogin: (role: Role, user: User) =>
               We sent a 6-digit code via {method === "sms" ? `SMS to ${sms}` : `email to ${mail}`}.
             </p>
             <OtpBoxes value={otp} onChange={setOtp} />
+            <div className="demo-hint" style={{ marginTop: 0, marginBottom: 12 }}><span>Demo: enter any 6 digits, e.g. <b>123456</b></span></div>
             {info && !err && <Notice kind="success" title="New code sent" onClose={() => setInfo("")}>{info}</Notice>}
             {err && <Notice title="That code didn’t work" onClose={() => setErr("")}>{err}</Notice>}
             <p className="center muted" style={{ fontSize: 13 }}>{cool > 0 ? `You can request a new code in ${cool}s` : <>Didn't get it? <button type="button" className="link" onClick={() => resend(method === "sms" ? sms : mail)}>Resend code</button></>}</p>
@@ -405,6 +416,7 @@ export default function Auth({ onLogin }: { onLogin: (role: Role, user: User) =>
             <h3 style={{ fontSize: 21, marginBottom: 4 }}>Enter the code</h3>
             <p className="muted" style={{ margin: 0, fontSize: 14.5 }}>We sent a 6-digit code to {[sms, mail].filter(Boolean).join(" and ")}.</p>
             <OtpBoxes value={rOtp} onChange={setROtp} />
+            <div className="demo-hint" style={{ marginTop: 0, marginBottom: 12 }}><span>Demo: enter any 6 digits, e.g. <b>123456</b></span></div>
             {info && !err && <Notice kind="success" title="New code sent" onClose={() => setInfo("")}>{info}</Notice>}
             {err && <Notice title="That code didn’t work" onClose={() => setErr("")}>{err}</Notice>}
             <p className="center muted" style={{ fontSize: 13 }}>{cool > 0 ? `You can request a new code in ${cool}s` : <>Didn't get it? <button type="button" className="link" onClick={() => resend([sms, mail].filter(Boolean).join(" and "))}>Resend code</button></>}</p>

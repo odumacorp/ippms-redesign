@@ -38,7 +38,11 @@ export default function MemberDrawer({ member, position, total, hasPrev, hasNext
   const dirty = JSON.stringify(f) !== JSON.stringify(toForm(member));
   const set = (patch: Partial<Form>) => { setF((x) => ({ ...x, ...patch })); setErrors({}); };
 
+  const warnRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => { first.current?.focus(); }, []);
+  // The unsaved-changes warning sits at the top of the panel: bring it into view, or the click seems to do nothing.
+  useEffect(() => { if (pending) warnRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [pending]);
 
   // After a save the stored record changes (e.g. a phone typed as "0712 345 678" is kept as "+254712345678"),
   // so show the saved values — otherwise the form would still look as if it had unsaved changes.
@@ -104,6 +108,7 @@ export default function MemberDrawer({ member, position, total, hasPrev, hasNext
           {Object.keys(errors).length > 0 && <Notice title="Please check the details" onClose={() => setErrors({})}>Some fields need attention. They are marked below.</Notice>}
 
           {pending && (
+            <div ref={warnRef}>
             <Notice kind="warning" title="You have unsaved changes"
               action={
                 <span style={{ display: "inline-flex", gap: 14, flexWrap: "wrap" }}>
@@ -114,6 +119,7 @@ export default function MemberDrawer({ member, position, total, hasPrev, hasNext
               }>
               Save them before moving on, or they will be lost.
             </Notice>
+            </div>
           )}
 
           {changes && changes.length > 0 && <div className="chg-note">The <span className="chg-badge"><i />Changed</span> fields were edited. {changes.some((c) => c.from !== undefined) ? "Each shows its value before the edit." : "The old values weren’t recorded for this notification."}</div>}
@@ -188,7 +194,8 @@ export default function MemberDrawer({ member, position, total, hasPrev, hasNext
             {dirty ? "Save & next" : "Next"} <Icon name="arrow" size={15} />
           </button>
           <span style={{ flex: 1 }} />
-          <button className="btn ghost sm" onClick={() => guard(onClose)}>{dirty ? "Cancel" : "Close"}</button>
+          {/* Cancel means "throw my edits away"; the × , Escape and the arrows still ask first. */}
+          <button className="btn ghost sm" onClick={onClose}>{dirty ? "Cancel" : "Close"}</button>
         </footer>
       </aside>
     </>
