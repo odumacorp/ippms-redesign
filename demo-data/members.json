@@ -1,0 +1,608 @@
+[
+  {
+    "id": "90100223",
+    "name": "Lucy Nekesa",
+    "phone": "0700 000 107",
+    "email": "lucy.nekesa@example.com",
+    "party": "Orange Democratic Movement (ODM)",
+    "county": null,
+    "source": "Bulk upload",
+    "updated": "2026-11-30T09:32:05.037Z"
+  },
+  {
+    "id": "90100186",
+    "name": "Peter Kamau",
+    "phone": "0700 000 106",
+    "email": "peter.kamau@example.com",
+    "party": "Jubilee Party",
+    "county": null,
+    "source": "Bulk upload",
+    "updated": "2026-11-30T09:32:05.036Z"
+  },
+  {
+    "id": "90100149",
+    "name": "Sharon Chebet",
+    "phone": "0700 000 105",
+    "email": "sharon.chebet@example.com",
+    "party": "Amani National Congress (ANC)",
+    "county": null,
+    "source": "Bulk upload",
+    "updated": "2026-11-30T09:32:05.036Z"
+  },
+  {
+    "id": "90100112",
+    "name": "Dennis Ochieng",
+    "phone": "+254700000104",
+    "email": "dennis.ochieng@example.com",
+    "party": "United Democratic Alliance (UDA)",
+    "county": null,
+    "source": "Admin",
+    "updated": "2026-11-30T09:35:55.504Z",
+    "pwd": false,
+    "constituency": null,
+    "ward": null,
+    "pollingCentre": null
+  },
+  {
+    "id": "90100075",
+    "name": "Mercy Wanjiku",
+    "phone": "0700 000 103",
+    "email": "mercy.wanjiku@example.com",
+    "party": "United Democratic Alliance (UDA)",
+    "county": null,
+    "source": "Bulk upload",
+    "updated": "2026-11-30T09:32:05.035Z"
+  },
+  {
+    "id": "90100038",
+    "name": "Kevin Mutua",
+    "phone": "0700 000 102",
+    "email": "kevin.mutua@example.com",
+    "party": "Orange Democratic Movement (ODM)",
+    "county": null,
+    "source": "Bulk upload",
+    "updated": "2026-11-30T09:32:05.035Z"
+  },
+  {
+    "id": "90100001",
+    "name": "Faith Achieng",
+    "phone": "0700 000 101",
+    "email": "faith.achieng@example.com",
+    "party": "Jubilee Party",
+    "county": null,
+    "source": "Bulk upload",
+    "updated": "2026-11-30T09:32:05.034Z"
+  },
+  {
+    "id": "34550121",
+    "name": "Amina Were",
+    "phone": "+254712000001",
+    "email": "amina.were@example.com",
+    "party": "FORD-Kenya",
+    "county": null,
+    "source": "Bulk upload",
+    "updated": "2026-11-30T09:20:19.154Z"
+  },
+  {
+    "id": "34550125",
+    "name": "Daniel Kiprop",
+    "phone": "+254712000005",
+    "email": "daniel.k@example.com",
+    "party": "FORD-Kenya",
+    "county": null,
+    "source": "Bulk upload",
+    "updated": "2026-11-29T15:44:34.441Z"
+  },
+  {
+    "id": "34550122",
+    "name": "Brian Otieno",
+    "phone": "+254712000002",
+    "email": "brian.o@example.com",
+    "party": "FORD-People",
+    "county": null,
+    "source": "Bulk upload",
+    "updated": "2026-11-30T09:20:19.156Z"
+  },
+  {
+    "id": "12345678",
+    "name": "Jane Doe",
+    "phone": "+254700000000",
+    "email": "jane.doe@example.com",
+    "party": "Jubilee Party",
+    "county": "Nyamira",
+    "source": "Member registration",
+    "updated": "2026-11-29T14:41:11.928Z"
+  },
+  {
+    "id": "34821142",
+    "name": "Nyambura Koech",
+    "phone": "+254737626430",
+    "email": "nyambura.koech0@example.com",
+    "party": "Democratic Action Party-Kenya (DAP-K)",
+    "county": "Kwale",
+    "source": "Seed",
+    "updated": "2026-11-09T00:00:00.000Z"
+  },
+  {
+    "id": "30824964",
+    "name": "Zawadi Njoroge",
+    "phone": "+254783970994",
+    "email": "zawadi.njoroge1@example.com",
+    "party": "Jubilee Party",
+    "county": "Bungoma",
+    "source": "Seed",
+    "updated": "2026-10-19T00:00:00.000Z"
+  },
+  {
+    "id": "31789917",
+    "name": "Wanjiru Kimani",
+    "phone": "+254769892742",
+    "email": "wanjiru.kimani2@example.com",
+    "party": "Democratic Action Party-Kenya (DAP-K)",
+    "county": "Laikipia",
+    "source": "Seed",
+    "updated": "2026-11-06T00:00:00.000Z"
+  },
+  {
+    "id": "30248851",
+    "name": "Atieno Kariuki",
+    "phone": "+254763528131",
+    "email": "atieno.kariuki3@example.com",
+    "party": "Orange Democratic Movement (ODM)",
+    "county": "Kiambu",
+    "source": "Seed",
+    "updated": "2026-10-03T00:00:00.000Z"
+  },
+  {
+    "id": "35944184",
+    "name": "Nyambura Adhiambo",
+    "phone": "+254742825498",
+    "email": "nyambura.adhiambo4@example.com",
+    "party": null,
+    "county": "Embu",
+    "source": "Seed",
+    "updated": "2026-11-24T00:00:00.000Z"
+  },
+  {
+    "id": "38463250",
+    "name": "Chebet Kimani",
+    "phone": "+254750740879",
+    "email": "chebet.kimani5@example.com",
+    "party": "Kenya African National Union (KANU)",
+    "county": "Nakuru",
+    "source": "Seed",
+    "updated": "2026-11-25T00:00:00.000Z"
+  },
+  {
+    "id": "37591118",
+    "name": "Mwangi Koech",
+    "phone": "+254701046071",
+    "email": "mwangi.koech6@example.com",
+    "party": "Kenya African National Union (KANU)",
+    "county": "Migori",
+    "source": "Seed",
+    "updated": "2026-11-01T00:00:00.000Z"
+  },
+  {
+    "id": "30119033",
+    "name": "Kamau Koech",
+    "phone": "+254791595557",
+    "email": "kamau.koech7@example.com",
+    "party": null,
+    "county": "Samburu",
+    "source": "Seed",
+    "updated": "2026-10-25T00:00:00.000Z"
+  },
+  {
+    "id": "38022346",
+    "name": "Kiprop Kariuki",
+    "phone": "+254788123983",
+    "email": "kiprop.kariuki8@example.com",
+    "party": null,
+    "county": "Elgeyo-Marakwet",
+    "source": "Seed",
+    "updated": "2026-10-13T00:00:00.000Z"
+  },
+  {
+    "id": "35312747",
+    "name": "Mutua Gitau",
+    "phone": "+254769678958",
+    "email": "mutua.gitau9@example.com",
+    "party": null,
+    "county": "Siaya",
+    "source": "Seed",
+    "updated": "2026-10-18T00:00:00.000Z"
+  },
+  {
+    "id": "30764418",
+    "name": "Wanjiru Ali",
+    "phone": "+254714796434",
+    "email": "wanjiru.ali10@example.com",
+    "party": null,
+    "county": "Meru",
+    "source": "Seed",
+    "updated": "2026-10-16T00:00:00.000Z"
+  },
+  {
+    "id": "31385030",
+    "name": "Chebet Rotich",
+    "phone": "+254791870510",
+    "email": "chebet.rotich11@example.com",
+    "party": null,
+    "county": "Baringo",
+    "source": "Seed",
+    "updated": "2026-11-05T00:00:00.000Z"
+  },
+  {
+    "id": "34784556",
+    "name": "Barasa Mutiso",
+    "phone": "+254745151291",
+    "email": "barasa.mutiso12@example.com",
+    "party": "United Democratic Movement (UDM)",
+    "county": "Nyeri",
+    "source": "Admin",
+    "updated": "2026-11-30T09:35:51.122Z",
+    "pwd": false,
+    "constituency": null,
+    "ward": null,
+    "pollingCentre": null
+  },
+  {
+    "id": "32782079",
+    "name": "Nyambura Cheruiyot",
+    "phone": "+254747694844",
+    "email": "nyambura.cheruiyot13@example.com",
+    "party": "Party of National Unity (PNU)",
+    "county": "Embu",
+    "source": "Seed",
+    "updated": "2026-11-21T00:00:00.000Z"
+  },
+  {
+    "id": "36965914",
+    "name": "Atieno Njoroge",
+    "phone": "+254757688531",
+    "email": "atieno.njoroge14@example.com",
+    "party": null,
+    "county": "Makueni",
+    "source": "Seed",
+    "updated": "2026-10-17T00:00:00.000Z"
+  },
+  {
+    "id": "30255116",
+    "name": "Akinyi Mutiso",
+    "phone": "+254796913847",
+    "email": "akinyi.mutiso15@example.com",
+    "party": "Chama Cha Kazi (CCK)",
+    "county": "Homa Bay",
+    "source": "Admin",
+    "updated": "2026-11-30T09:41:28.944Z"
+  },
+  {
+    "id": "38371962",
+    "name": "Achieng Owino",
+    "phone": "+254703824170",
+    "email": "achieng.owino16@example.com",
+    "party": null,
+    "county": "Trans Nzoia",
+    "source": "Seed",
+    "updated": "2026-10-25T00:00:00.000Z"
+  },
+  {
+    "id": "32942657",
+    "name": "Juma Gitau",
+    "phone": "+254702651732",
+    "email": "juma.gitau17@example.com",
+    "party": "Orange Democratic Movement (ODM)",
+    "county": "Nyamira",
+    "source": "Seed",
+    "updated": "2026-11-17T00:00:00.000Z"
+  },
+  {
+    "id": "30940429",
+    "name": "Atieno Rotich",
+    "phone": "+254788142790",
+    "email": "atieno.rotich18@example.com",
+    "party": null,
+    "county": "Tharaka-Nithi",
+    "source": "Seed",
+    "updated": "2026-10-18T00:00:00.000Z"
+  },
+  {
+    "id": "35447530",
+    "name": "Kamau Koech",
+    "phone": "+254755308556",
+    "email": "kamau.koech19@example.com",
+    "party": null,
+    "county": "Kirinyaga",
+    "source": "Seed",
+    "updated": "2026-10-08T00:00:00.000Z"
+  },
+  {
+    "id": "36311707",
+    "name": "Muthoni Odhiambo",
+    "phone": "+254739147263",
+    "email": "muthoni.odhiambo20@example.com",
+    "party": null,
+    "county": "Taita Taveta",
+    "source": "Seed",
+    "updated": "2026-11-06T00:00:00.000Z"
+  },
+  {
+    "id": "30502007",
+    "name": "Akinyi Odhiambo",
+    "phone": "+254769304780",
+    "email": "akinyi.odhiambo21@example.com",
+    "party": null,
+    "county": "Marsabit",
+    "source": "Seed",
+    "updated": "2026-10-26T00:00:00.000Z"
+  },
+  {
+    "id": "35703719",
+    "name": "Wanjiru Hassan",
+    "phone": "+254723012211",
+    "email": "wanjiru.hassan22@example.com",
+    "party": "Party of National Unity (PNU)",
+    "county": "Nyamira",
+    "source": "Seed",
+    "updated": "2026-11-13T00:00:00.000Z"
+  },
+  {
+    "id": "30878654",
+    "name": "Juma Gitau",
+    "phone": "+254769848284",
+    "email": "juma.gitau23@example.com",
+    "party": "United Democratic Alliance (UDA)",
+    "county": "Embu",
+    "source": "Seed",
+    "updated": "2026-11-20T00:00:00.000Z"
+  },
+  {
+    "id": "32529573",
+    "name": "Kiprop Maina",
+    "phone": "+254701664221",
+    "email": "kiprop.maina24@example.com",
+    "party": "Wiper Democratic Movement-Kenya (WDM-K)",
+    "county": "Baringo",
+    "source": "Seed",
+    "updated": "2026-10-06T00:00:00.000Z"
+  },
+  {
+    "id": "33897425",
+    "name": "Wanjiru Odhiambo",
+    "phone": "+254771425558",
+    "email": "wanjiru.odhiambo25@example.com",
+    "party": "United Democratic Alliance (UDA)",
+    "county": "Bomet",
+    "source": "Seed",
+    "updated": "2026-10-19T00:00:00.000Z"
+  },
+  {
+    "id": "34769008",
+    "name": "Njeri Koech",
+    "phone": "+254740415984",
+    "email": "njeri.koech26@example.com",
+    "party": null,
+    "county": "Elgeyo-Marakwet",
+    "source": "Seed",
+    "updated": "2026-11-23T00:00:00.000Z"
+  },
+  {
+    "id": "30334586",
+    "name": "Kiplagat Kimani",
+    "phone": "+254749199018",
+    "email": "kiplagat.kimani27@example.com",
+    "party": "Party of National Unity (PNU)",
+    "county": "Nyandarua",
+    "source": "Seed",
+    "updated": "2026-11-01T00:00:00.000Z"
+  },
+  {
+    "id": "38405259",
+    "name": "Mutua Waweru",
+    "phone": "+254772581220",
+    "email": "mutua.waweru28@example.com",
+    "party": null,
+    "county": "Kisumu",
+    "source": "Seed",
+    "updated": "2026-10-04T00:00:00.000Z"
+  },
+  {
+    "id": "32196786",
+    "name": "Zawadi Simiyu",
+    "phone": "+254772665241",
+    "email": "zawadi.simiyu29@example.com",
+    "party": "Party of National Unity (PNU)",
+    "county": "Kisii",
+    "source": "Seed",
+    "updated": "2026-11-01T00:00:00.000Z"
+  },
+  {
+    "id": "35267107",
+    "name": "Ochieng Njoroge",
+    "phone": "+254796573850",
+    "email": "ochieng.njoroge30@example.com",
+    "party": "Wiper Democratic Movement-Kenya (WDM-K)",
+    "county": "Vihiga",
+    "source": "Seed",
+    "updated": "2026-10-09T00:00:00.000Z"
+  },
+  {
+    "id": "38189197",
+    "name": "Ochieng Ndungu",
+    "phone": "+254712538782",
+    "email": "ochieng.ndungu31@example.com",
+    "party": "Orange Democratic Movement (ODM)",
+    "county": "Kwale",
+    "source": "Seed",
+    "updated": "2026-11-02T00:00:00.000Z"
+  },
+  {
+    "id": "37858806",
+    "name": "Wanjiru Mwangi",
+    "phone": "+254706348452",
+    "email": "wanjiru.mwangi32@example.com",
+    "party": null,
+    "county": "Taita Taveta",
+    "source": "Seed",
+    "updated": "2026-11-14T00:00:00.000Z"
+  },
+  {
+    "id": "35087919",
+    "name": "Kamau Hassan",
+    "phone": "+254778817514",
+    "email": "kamau.hassan33@example.com",
+    "party": "Tujibebe Wakenya Party (TWP)",
+    "county": "Mombasa",
+    "source": "Admin",
+    "updated": "2026-11-30T09:36:00.032Z",
+    "pwd": false,
+    "constituency": null,
+    "ward": null,
+    "pollingCentre": null
+  },
+  {
+    "id": "33319894",
+    "name": "Chebet Mutiso",
+    "phone": "+254797372293",
+    "email": "chebet.mutiso34@example.com",
+    "party": null,
+    "county": "Nyandarua",
+    "source": "Seed",
+    "updated": "2026-10-15T00:00:00.000Z"
+  },
+  {
+    "id": "37439413",
+    "name": "Karanja Ali",
+    "phone": "+254761939378",
+    "email": "karanja.ali35@example.com",
+    "party": "Democratic Action Party-Kenya (DAP-K)",
+    "county": "Homa Bay",
+    "source": "Seed",
+    "updated": "2026-10-08T00:00:00.000Z"
+  },
+  {
+    "id": "38644710",
+    "name": "Nyambura Onyango",
+    "phone": "+254772832559",
+    "email": "nyambura.onyango36@example.com",
+    "party": "Chama Cha Kazi (CCK)",
+    "county": "Kwale",
+    "source": "Admin",
+    "updated": "2026-11-30T09:41:28.945Z"
+  },
+  {
+    "id": "34777283",
+    "name": "Muthoni Njoroge Maina",
+    "phone": "+254795686556",
+    "email": "muthoni.njoroge37@example.com",
+    "party": "Chama Cha Kazi (CCK)",
+    "county": "Nyeri",
+    "source": "Admin",
+    "updated": "2026-11-30T09:41:28.945Z",
+    "pwd": false,
+    "constituency": "Kieni",
+    "ward": "Kieni Ward C (sample)",
+    "pollingCentre": "Kieni Ward C Social Hall (sample)"
+  },
+  {
+    "id": "38428505",
+    "name": "Kiprop Kariuki",
+    "phone": "+254755942572",
+    "email": "kiprop.kariuki38@example.com",
+    "party": "Kenya African National Union (KANU)",
+    "county": "Tana River",
+    "source": "Seed",
+    "updated": "2026-10-28T00:00:00.000Z"
+  },
+  {
+    "id": "35062943",
+    "name": "Halima Odhiambo",
+    "phone": "+254747635310",
+    "email": "halima.odhiambo39@example.com",
+    "party": "Party of National Unity (PNU)",
+    "county": "Nyeri",
+    "source": "Seed",
+    "updated": "2026-11-19T00:00:00.000Z"
+  },
+  {
+    "id": "31062853",
+    "name": "Wanjiru Ndungu",
+    "phone": "+254777394499",
+    "email": "wanjiru.ndungu40@example.com",
+    "party": "United Democratic Alliance (UDA)",
+    "county": "Marsabit",
+    "source": "Seed",
+    "updated": "2026-10-01T00:00:00.000Z"
+  },
+  {
+    "id": "35208240",
+    "name": "Ochieng Kimani",
+    "phone": "+254751334865",
+    "email": "ochieng.kimani41@example.com",
+    "party": null,
+    "county": "Uasin Gishu",
+    "source": "Seed",
+    "updated": "2026-10-19T00:00:00.000Z"
+  },
+  {
+    "id": "33786705",
+    "name": "Chebet Hassan",
+    "phone": "+254725026944",
+    "email": "chebet.hassan42@example.com",
+    "party": "Maendeleo Chap Chap Party (MCCP)",
+    "county": "Kitui",
+    "source": "Seed",
+    "updated": "2026-11-03T00:00:00.000Z"
+  },
+  {
+    "id": "31027322",
+    "name": "Mwangi Njoroge",
+    "phone": "+254729530921",
+    "email": "mwangi.njoroge43@example.com",
+    "party": null,
+    "county": "Nakuru",
+    "source": "Seed",
+    "updated": "2026-10-02T00:00:00.000Z"
+  },
+  {
+    "id": "38817962",
+    "name": "Barasa Ali",
+    "phone": "+254707026754",
+    "email": "barasa.ali44@example.com",
+    "party": null,
+    "county": "Makueni",
+    "source": "Seed",
+    "updated": "2026-11-18T00:00:00.000Z"
+  },
+  {
+    "id": "31641156",
+    "name": "Otieno Wekesa",
+    "phone": "+254799646076",
+    "email": "otieno.wekesa45@example.com",
+    "party": "Orange Democratic Movement (ODM)",
+    "county": "Nyamira",
+    "source": "Seed",
+    "updated": "2026-11-03T00:00:00.000Z"
+  },
+  {
+    "id": "32381585",
+    "name": "Juma Rotich",
+    "phone": "+254728620230",
+    "email": "juma.rotich46@example.com",
+    "party": null,
+    "county": "Lamu",
+    "source": "Seed",
+    "updated": "2026-10-12T00:00:00.000Z"
+  },
+  {
+    "id": "31203869",
+    "name": "Njeri Kariuki",
+    "phone": "+254766877860",
+    "email": "njeri.kariuki47@example.com",
+    "party": null,
+    "county": "Laikipia",
+    "source": "Seed",
+    "updated": "2026-10-12T00:00:00.000Z"
+  }
+]
